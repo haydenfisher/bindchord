@@ -45,6 +45,7 @@ The **Examples from the PDB** menu (Structure section) fetches a structure from 
 ## Contacts from a structure
 
 - Contacts are heavy-atom pairs between binder and target chains within a distance cutoff (default 4.0 Å). The weight of each residue pair is its number of atom pairs.
+- **Predicted models** (AlphaFold, ColabFold, Boltz, Chai-1…): atoms below a minimum confidence (pLDDT, read from the B-factor column) can be ignored. The filter is set to 70 automatically when a file looks predicted (a predictor named in the header, or no experimental records and B-factors between 0 and 100); set it to off for experimental structures.
 - The first model and the first alternate conformation are used. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
 - When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most.
 - Chain roles are guessed: antibody-like chains (heavy/light chain, Fab, nanobody…) are binders; with DNA or RNA, the protein is the binder and the nucleic acid the target; for a single protein with ligands, the drug-sized ligands are binders. Names default to the molecule description in the file.
@@ -57,7 +58,7 @@ The **Examples from the PDB** menu (Structure section) fetches a structure from 
   - other: everything else
 
   Check key interactions with PDBePISA, PLIP or similar.
-- The contact table is filled in from the structure and can be exported as CSV, e.g. for a supplementary table.
+- The contact table is filled in from the structure. Besides the columns that draw the figure, it records all interaction types found, the minimum distance, and the chain and residue name of both residues; these feed the supplementary table and the PyMOL/ChimeraX scripts.
 
 ## Contact table format
 
@@ -89,12 +90,15 @@ See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 ## Features
 
 - **Sectors:** each molecule drawn as one sector of any width, or as its residues; reorder molecules on each side
-- **Edit in place:** click a sector, residue or title in the figure to change its colour, label, width or order
+- **Edit in place:** click a sector, residue or title in the figure to change its colour, label, width or order; drag a molecule along its side to reorder it
 - **Several targets:** each target gets its own arc and name
 - **Residue groups:** shade the residue track by domain, CDR or chain, using residue-number ranges, optionally limited to one molecule or chain
 - **Ribbons:** coloured by top molecule, bottom molecule, residue group, interaction type (with legend) or one colour; width as an equal share or proportional to weight; ends ordered so ribbons don't cross at a sector
 - **Filters:** hide ribbons below a weight, or hide interaction types
 - **Shared residues:** mark residues contacted by more than one molecule on the other side (e.g. overlapping epitopes) with a dot and/or bold label
+- **Crowded figures:** when residues are too close for their labels, labels shrink to fit (to 60 % at most) and the rest are skipped, keeping shared residues; or choose shrink only, skip only, or neither
+- **PyMOL and ChimeraX scripts:** colour the same contacts on the 3D structure: molecules in their sector colours, contact residues as sticks, target residues in the colour of the binder that contacts them (shared residues in the mark colour when marking is on). For a PDB entry the script fetches the structure itself
+- **Supplementary table:** one row per residue pair with chains, residue names (e.g. Arg52), atom contacts, minimum distance and interaction types; as CSV, or copied as a formatted table that pastes into Word or Excel
 - **Print size:** set the printed width in mm; the status bar reports the printed font sizes in pt, a Print size view shows the figure at that width, and PNGs carry their dpi
 - **Re-editable exports:** each SVG carries its settings, so dropping it back on the page restores the figure for editing
 - **Palettes:** colour-blind-safe presets (Okabe–Ito, Tol bright)

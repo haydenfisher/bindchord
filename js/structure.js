@@ -22,7 +22,7 @@
   const TYPES = ['Other', 'Hydrophobic', 'H-bond', 'Salt bridge']; // priority order, lowest first
 
   function Builder() {
-    this.x = []; this.y = []; this.z = []; this.res = []; this.flag = [];
+    this.x = []; this.y = []; this.z = []; this.res = []; this.flag = []; this.b = [];
     this.residues = []; this.rmap = new Map(); this.chains = new Map();
   }
   Builder.prototype.add = function (a) {
@@ -51,7 +51,7 @@
     if ((POS[comp] && POS[comp].includes(a.name))) f |= 2;
     if ((NEG[comp] && NEG[comp].includes(a.name)) || (nuc && PHOS.has(a.name))) f |= 4;
     if (el === 'C' && !BACKBONE.has(a.name) && a.name.indexOf("'") < 0 && a.name.indexOf('*') < 0) f |= 8;
-    this.x.push(a.x); this.y.push(a.y); this.z.push(a.z); this.res.push(ri); this.flag.push(f);
+    this.x.push(a.x); this.y.push(a.y); this.z.push(a.z); this.res.push(ri); this.flag.push(f); this.b.push(isFinite(a.b) ? a.b : 0);
   };
   Builder.prototype.done = function (desc, format) {
     const chains = [...this.chains.values()].filter(c => c.natoms > 0);
@@ -61,7 +61,7 @@
     });
     return { format, chains, residues: this.residues, natoms: this.x.length,
       x: Float32Array.from(this.x), y: Float32Array.from(this.y), z: Float32Array.from(this.z),
-      res: Int32Array.from(this.res), flag: Uint8Array.from(this.flag) };
+      res: Int32Array.from(this.res), flag: Uint8Array.from(this.flag), b: Float32Array.from(this.b) };
   };
 
   function parsePDB(text) {
@@ -79,7 +79,7 @@
       if (isNaN(num)) continue;
       b.add({ name: line.slice(12, 16).trim(), comp: line.slice(17, 21).trim(), chain: (line[21] || ' ').trim(),
         num, ins: (line[26] || ' ').trim(), x: +line.slice(30, 38), y: +line.slice(38, 46), z: +line.slice(46, 54),
-        el: line.slice(76, 78).trim() });
+        el: line.slice(76, 78).trim(), b: parseFloat(line.slice(60, 66)) });
     }
     // COMPND: MOL_ID / MOLECULE / CHAIN records give names per chain
     const desc = {}; let mol = '';
@@ -128,7 +128,7 @@
           const f = name => fields.indexOf('_atom_site.' + name);
           const F = { grp: f('group_PDB'), el: f('type_symbol'), an: f('auth_atom_id'), lan: f('label_atom_id'), alt: f('label_alt_id'),
             comp: f('auth_comp_id'), lcomp: f('label_comp_id'), ch: f('auth_asym_id'), lch: f('label_asym_id'), ent: f('label_entity_id'),
-            num: f('auth_seq_id'), lnum: f('label_seq_id'), ins: f('pdbx_PDB_ins_code'), x: f('Cartn_x'), y: f('Cartn_y'), z: f('Cartn_z'), mdl: f('pdbx_PDB_model_num') };
+            num: f('auth_seq_id'), lnum: f('label_seq_id'), ins: f('pdbx_PDB_ins_code'), x: f('Cartn_x'), y: f('Cartn_y'), z: f('Cartn_z'), mdl: f('pdbx_PDB_model_num'), b: f('B_iso_or_equiv') };
           const get = (v, a, bk) => blank(a >= 0 ? v[a] : bk >= 0 ? v[bk] : '');
           let buf = [];
           while (i < n) {
@@ -145,7 +145,7 @@
             const num = parseInt(get(v, F.num, F.lnum), 10);
             if (isNaN(num)) continue;
             b.add({ name: get(v, F.an, F.lan), comp: get(v, F.comp, F.lcomp), chain: get(v, F.ch, F.lch), num,
-              ins: get(v, F.ins), x: +v[F.x], y: +v[F.y], z: +v[F.z], el: get(v, F.el), entity: get(v, F.ent) });
+              ins: get(v, F.ins), x: +v[F.x], y: +v[F.y], z: +v[F.z], el: get(v, F.el), entity: get(v, F.ent), b: F.b >= 0 ? parseFloat(v[F.b]) : NaN });
           }
         } else if (cat === '_entity') {
           const id = fields.indexOf('_entity.id'), de = fields.indexOf('_entity.pdbx_description');
@@ -180,6 +180,12 @@
     const isCif = /\.(cif|mmcif)$/i.test(name || '') || (/^\s*data_/m.test(text.slice(0, 2000)) && text.indexOf('_atom_site.') >= 0);
     const st = isCif ? parseCIF(text) : parsePDB(text);
     if (!st.natoms) throw new Error('no atoms found');
+    // predicted models (AlphaFold, Boltz, Chai…) store per-atom confidence (pLDDT) in the B-factor column
+    const head = text.slice(0, 200000);
+    const hint = /alphafold|colabfold|boltz|chai[-_ ]?1|openfold|rosettafold|esmfold|_ma_qa_metric|_ma_model_list/i.test(head);
+    const expt = /^(CRYST1|EXPDTA)|^_exptl\.method|^_cell\.length_a|^_refine\./m.test(head);
+    let lo = Infinity, hi = -Infinity; for (let a = 0; a < st.natoms; a++) { const v = st.b[a]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    st.pred = { likely: hint || (!expt && lo >= 0 && hi <= 100 && hi > lo), scale: hi <= 1.0001 ? 100 : 1 };
     return st;
   }
 
@@ -210,6 +216,7 @@
       if (!chainSet.has(r.chain)) continue;
       // assigned ligand units are always included; the het option covers glycans on polymer chains
       if (r.water ? !opt.water : r.additive ? !opt.additives : (r.het && !opt.het && r.chain.indexOf('\u00b7') < 0)) continue;
+      if (opt.minConf > 0 && st.b[a] * ((st.pred && st.pred.scale) || 1) < opt.minConf) continue;
       out.push(a);
     }
     return out;
@@ -306,17 +313,21 @@
         else if ((fa & 8) && (ft & 8)) ty = 1;
         const k = st.res[a] * 4194304 + st.res[t];
         const p = pairs.get(k);
-        if (p) { p.n++; if (ty > p.ty) p.ty = ty; } else pairs.set(k, { rb: st.res[a], rt: st.res[t], n: 1, ty });
+        if (p) { p.n++; if (ty > p.ty) p.ty = ty; p.tm |= 1 << ty; if (d2 < p.d2) p.d2 = d2; } else pairs.set(k, { rb: st.res[a], rt: st.res[t], n: 1, ty, tm: 1 << ty, d2 });
         natom++;
       });
     }
     const rows = [...pairs.values()].map(p => {
       const cb = roleOf.get(st.residues[p.rb].chain), ct = roleOf.get(st.residues[p.rt].chain);
+      const rb = st.residues[p.rb], rt = st.residues[p.rt];
       return { binder: nameOf.get(cb.id), bres: label(st, p.rb, prefix(cb)), target: nameOf.get(ct.id), tres: label(st, p.rt, prefix(ct)), n: p.n, type: TYPES[p.ty],
-        sort: [p.rb, p.rt] };
+        types: [3, 2, 1, 0].filter(t => p.tm & (1 << t)).map(t => TYPES[t]).join('; '), dmin: Math.sqrt(p.d2).toFixed(2),
+        bch: rb.chain.split('\u00b7')[0], bresn: rb.comp, tch: rt.chain.split('\u00b7')[0], tresn: rt.comp, sort: [p.rb, p.rt] };
     }).sort((x, y) => x.binder.localeCompare(y.binder) || x.sort[0] - y.sort[0] || x.sort[1] - y.sort[1]);
     const q = s => (/[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
-    const csv = 'binder,binder_residue,target,residue,contacts,type\n' + rows.map(r => [r.binder, r.bres, r.target, r.tres, r.n, r.type].map(v => q(String(v))).join(',')).join('\n');
+    // the first six columns drive the figure; the rest feed the supplementary table and the PyMOL/ChimeraX scripts
+    const csv = 'binder,binder_residue,target,residue,contacts,type,all_types,min_distance,binder_chain,binder_resn,target_chain,target_resn\n' +
+      rows.map(r => [r.binder, r.bres, r.target, r.tres, r.n, r.type, r.types, r.dmin, r.bch, r.bresn, r.tch, r.tresn].map(v => q(String(v))).join(',')).join('\n');
     return { csv, npairs: rows.length, natom, binders: [...new Set(bA.map(a => nameOf.get(a.id)))], targets: [...new Set(tA.map(a => nameOf.get(a.id)))] };
   }
 

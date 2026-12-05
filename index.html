@@ -105,6 +105,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 #fig.dim .rib{fill-opacity:.05 !important;stroke-opacity:.1}
 #fig.dim .rib.hi{fill-opacity:.9 !important;stroke-opacity:1}
 #fig [data-i],#fig [data-title]{cursor:pointer}
+#fig [data-i]{touch-action:none}
+#fig.dragging,#fig.dragging *{cursor:grabbing !important}
 
 /* status bar */
 .statusbar{grid-area:status;display:flex;align-items:center;gap:18px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden}
@@ -188,6 +190,11 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
       <button role="menuitem" id="bPng">Download PNG</button>
       <button role="menuitem" id="bCopy">Copy SVG</button>
       <hr>
+      <button role="menuitem" data-proxy="bPml">PyMOL script</button>
+      <button role="menuitem" data-proxy="bCxc">ChimeraX script</button>
+      <hr>
+      <button role="menuitem" data-proxy="bSupp">Supplementary table (CSV)</button>
+      <button role="menuitem" data-proxy="bSuppCopy">Copy supplementary table</button>
       <button role="menuitem" data-proxy="bCsv">Contact table (CSV)</button>
       <button role="menuitem" data-proxy="bSave">Settings (JSON)</button>
       <hr>
@@ -228,6 +235,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
         </table>
         <p class="hint">Ligands get their own rows (chain·code). If the file holds several copies of the complex, one is kept; copies binding the same partner (homodimers, both DNA strands) are kept together.</p>
         <div class="row"><label for="cutoff">Distance cutoff</label><input type="range" id="cutoff" min="3" max="6" step="0.1" value="4"><output id="o-cutoff">4.0 Å</output></div>
+        <div class="row"><label for="minConf">Min. confidence</label><input type="range" id="minConf" min="0" max="95" step="5" value="0"><output id="o-minConf">off</output></div>
+        <p class="hint" id="confHint">For predicted models (AlphaFold, Boltz, Chai…): ignore atoms with pLDDT below this value. Set automatically when a file looks predicted.</p>
         <div class="chks">
           <label class="chk"><input type="checkbox" id="optHet" checked> Glycans</label>
           <label class="chk"><input type="checkbox" id="optWater"> Waters</label>
@@ -252,7 +261,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
   <section class="pane" id="p-mols" role="tabpanel" hidden>
     <h2>Molecules</h2>
-    <p>Colour, label and width of each sector. Tip: click a sector in the figure to edit it there.</p>
+    <p>Colour, label and width of each sector. In the figure, click a sector to edit it, or drag it along its side to reorder.</p>
     <div class="row"><label for="c-binderWidth">Default width</label><input type="range" id="c-binderWidth" min="0.5" max="30" step="0.5"><output id="o-binderWidth"></output></div>
     <p class="hint">In residue units (1 = one residue), for molecules drawn as one sector. Tick <b>Res.</b> to draw a molecule as its residues instead.</p>
     <h3>Top side</h3>
@@ -311,6 +320,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
       <div class="row2"><label class="lab" for="c-topTitle">Top title</label><input type="text" id="c-topTitle" spellcheck="false"></div>
       <div class="row2"><label class="lab" for="c-botTitle">Bottom title</label><input type="text" id="c-botTitle" spellcheck="false"></div>
       <label class="chk"><input type="checkbox" id="c-showNames"> Name molecules drawn as residues</label>
+      <div class="row2"><span class="lab">Crowded labels</span><select id="c-labelFit"><option value="auto">Shrink, then skip some</option><option value="shrink">Shrink to fit</option><option value="thin">Skip some</option><option value="off">Leave as they are</option></select></div>
+      <p class="hint">When residues are too close for their labels: shrink the labels (to 60% at most with the first option), and skip labels that would still overlap. Hover a residue to see its name.</p>
       <div class="row2"><span class="lab">Font</span>
         <select id="c-font"><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica Neue</option><option value="Verdana, Geneva, sans-serif">Verdana</option><option value="'Times New Roman', Times, serif">Times</option></select></div>
       <div class="row"><label for="c-labelColor">Label colour</label><input type="color" id="c-labelColor"><span></span></div>
@@ -328,6 +339,11 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
       <div class="row2"><span class="lab">PNG resolution</span><select id="c-dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi</option></select></div>
       <label class="chk"><input type="checkbox" id="c-transparent"> Transparent background</label>
       <div class="bar"><button class="pri" data-proxy="bSvg">Download SVG</button><button data-proxy="bPng">Download PNG</button><button data-proxy="bCopy">Copy SVG</button></div>
+      <h3>For the paper</h3>
+      <div class="bar"><button id="bPml">PyMOL script</button><button id="bCxc">ChimeraX script</button></div>
+      <p class="hint">Scripts colour the same residues on the 3D structure: molecules in their sector colours, contact residues as sticks, target residues in the colour of the binder that contacts them (shared residues in the mark colour, if marked).</p>
+      <div class="bar"><button id="bSupp">Supplementary table (CSV)</button><button id="bSuppCopy">Copy table</button></div>
+      <p class="hint">One row per residue pair, with residue names, atom contacts, minimum distance and interaction types. <b>Copy table</b> pastes as a formatted table into Word or Excel.</p>
       <h3>Settings</h3>
       <div class="bar">
         <button id="bSave">Save settings</button>
@@ -407,7 +423,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
 <div id="dropAll">Drop a structure, table, settings or SVG file</div>
 <div id="toast" role="status"></div>
-<script src="js/structure.js?v=1.1.1"></script>
-<script src="js/app.js?v=1.1.1"></script>
+<script src="js/structure.js?v=1.2.0"></script>
+<script src="js/app.js?v=1.2.0"></script>
 </body>
 </html>

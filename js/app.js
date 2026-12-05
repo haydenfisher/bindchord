@@ -106,7 +106,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     weightMode: 'equal', single: '#7a7a7a', typeColors: '#c1121f, #0b4f8a, #d98a0b, #16865f, #6a4c93, #555555',
     minW: 0, hiddenTypes: [], chainPrefix: true, overlapColor: '#c1121f',
     font: 'Arial, Helvetica, sans-serif', resFont: 12, binFont: 12, nameFont: 16, titleFont: 20,
-    labelPad: 5, titlePad: 10, labelColor: '#222222', titleColor: '#5a5a5a', showNames: true,
+    labelPad: 5, titlePad: 10, labelColor: '#222222', titleColor: '#5a5a5a', showNames: true, labelFit: 'auto',
     widthMM: 89, dpi: '600', transparent: false
   }, clone(EXAMPLES[1]));
 
@@ -132,7 +132,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('labSec').insertAdjacentHTML('beforeend', LAB.map(rowHTML).join(''));
   const UNITS = Object.fromEntries([...LAYOUT, ...RIB, ...LAB].map(r => [r[0], r[5]]).concat([['binderWidth', '×'], ['minW', ''], ['widthMM', ' mm']]));
   const SLIDERS = Object.keys(UNITS);
-  const PLAIN = ['topDir', 'botDir', 'colorBy', 'weightMode', 'single', 'typeColors', 'font', 'labelColor', 'titleColor', 'topTitle', 'botTitle', 'overlap', 'overlapColor', 'dpi'];
+  const PLAIN = ['topDir', 'botDir', 'colorBy', 'weightMode', 'single', 'typeColors', 'font', 'labelColor', 'titleColor', 'topTitle', 'botTitle', 'overlap', 'overlapColor', 'dpi', 'labelFit'];
   const CHECKS = ['transparent', 'showNames', 'chainPrefix'];
 
   // ---------- parsing ----------
@@ -163,7 +163,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
         const a = r[ci.a]; if (!a) return;
         const br = ci.br >= 0 ? r[ci.br] || '' : '', b = ci.b >= 0 ? r[ci.b] || DEFAULT_TARGET : DEFAULT_TARGET;
         if (!br && ci.b < 0) return;
-        out.push({ a, ar: ci.ar >= 0 ? r[ci.ar] || '' : '', b, br, w: ci.w >= 0 ? W(r[ci.w]) : 1, t: ci.t >= 0 ? r[ci.t] || '' : '' });
+        out.push({ a, ar: ci.ar >= 0 ? r[ci.ar] || '' : '', b, br, w: ci.w >= 0 ? W(r[ci.w]) : 1, t: ci.t >= 0 ? r[ci.t] || '' : '', x: r });
       });
     } else if (rows.length > 1 && rows[0].length > 2 && rows.slice(1).every(r => r.slice(1).every(c => c === '' || isNum(c)))) {
       const cols = rows[0].slice(1), rl = rows.slice(1).map(r => r[0]), down = rl.length >= cols.length;
@@ -175,7 +175,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       body.forEach(r => { if (r.length >= 2 && r[0] && r[1]) out.push({ a: r[0], ar: '', b: DEFAULT_TARGET, br: r[1], w: W(r[2]), t: r[3] || '' }); });
     }
     if (!out.length) return { error: 'Could not read any contacts. Expected columns: binder, residue (and optional target, binder_residue, weight, type).' };
-    return { rows: out };
+    return { rows: out, h };
   }
   const RE_RES = /^(?:([^:]+):)?(.*?)(-?\d+)([A-Za-z]?)$/;
   function resInfo(lab) { const m = RE_RES.exec(lab); return m ? { ch: m[1] || '', num: +m[3], ins: m[4] || '' } : { ch: '', num: NaN, ins: '' }; }
@@ -307,13 +307,15 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const dot = S.overlap === 'dot' || S.overlap === 'both', bold = S.overlap === 'bold' || S.overlap === 'both';
     const dotR = Math.max(1.5, S.resFont * 0.2), rLab = R + T + S.labelPad + (dot ? 2 * dotR + 2 : 0);
     const shared = it => it.res && it.partners > 1;
+    // crowded residue labels: shrink them to the space between neighbours, then skip labels that would still overlap
+    const fit = fitLabels(items, rLab);
     const tip = l => `${l.a}${l.ar ? ' ' + l.ar : ''} – ${l.b}${l.br ? ' ' + l.br : ''} (${+l.w.toFixed(2)}${l.t ? ', ' + l.t : ''})`;
     let o = `<rect id="bgRect" fill="#fff"/><g id="content" font-family="${esc(S.font)}">`;
     o += '<g>' + links.map(l => `<path class="rib" data-a="${l.A.i}" data-b="${l.B.i}" d="${ribbon(l.sa, l.sb, rL, S.bend)}" fill="${color(l)}" fill-opacity="${S.opacity}" stroke="#fff" stroke-width="${S.stroke}" stroke-opacity="${S.stroke > 0 ? 1 : 0}"><title>${esc(tip(l))}</title></path>`).join('') + '</g>';
     o += '<g>' + items.map(it => `<path data-i="${it.i}" d="${sector(it.a0, it.a1, R, R + T)}" fill="${itemCol(it)}"><title>${esc(it.res ? it.ent + ' ' + it.lab : it.ent)}</title></path>`).join('') + '</g>';
     if (dot) o += `<g fill="${S.overlapColor}">` + items.filter(shared).map(it => { const [x, y] = pt(it.mid, R + T + S.labelPad / 2 + dotR + 1); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${dotR.toFixed(2)}"/>`; }).join('') + '</g>';
-    o += `<g id="labels" fill="${S.labelColor}">` + items.map(it => it.res
-      ? label(it.mid, rLab, esc(resLabel(it.lab)), S.resFont, `data-i="${it.i}" data-e="${esc(it.side + it.ent)}"${bold && shared(it) ? ` font-weight="bold" fill="${S.overlapColor}"` : ''}`)
+    o += `<g id="labels" fill="${S.labelColor}">` + items.filter(it => !it.noLab).map(it => it.res
+      ? label(it.mid, rLab, esc(resLabel(it.lab)), fit.font, `data-i="${it.i}" data-e="${esc(it.side + it.ent)}"${bold && shared(it) ? ` font-weight="bold" fill="${S.overlapColor}"` : ''}`)
       : label(it.mid, R + T + S.labelPad, rich(entLabel(it.ent)), S.binFont, `data-i="${it.i}"`)).join('') + '</g>';
     o += `<g id="names" fill="${S.titleColor}" font-size="${S.nameFont}"></g></g><g id="titles" font-family="${esc(S.font)}" fill="${S.titleColor}" font-size="${S.titleFont}" text-anchor="middle"></g><g id="legend" font-family="${esc(S.font)}"></g>`;
     svg.innerHTML = o;
@@ -357,9 +359,39 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     $('srcChip').textContent = (srcName ? srcName + ' · ' : '') + `${pl(nT, 'binder')} · ${pl(nB, 'target')}`;
     $('bSizeChip').textContent = `${S.widthMM} mm · ${S.widthMM <= 95 ? 'single column' : S.widthMM <= 140 ? '1.5 columns' : 'full width'}`;
     const k = S.widthMM / vb[2] / 0.35278, px = Math.round(S.widthMM / 25.4 * +S.dpi);
-    $('printNote').textContent = `At ${S.widthMM} mm: residue labels ${(S.resFont * k).toFixed(1)} pt · sector labels ${(S.binFont * k).toFixed(1)} pt · names ${(S.nameFont * k).toFixed(1)} pt · titles ${(S.titleFont * k).toFixed(1)} pt · PNG ${px} × ${Math.round(px * vb[3] / vb[2])} px`;
+    const fitNote = (fit.font < S.resFont - 0.01 ? ' (shrunk to fit)' : '') + (fit.skipped ? `, ${fit.skipped} skipped` : '');
+    $('printNote').textContent = `At ${S.widthMM} mm: residue labels ${(fit.font * k).toFixed(1)} pt${fitNote} · sector labels ${(S.binFont * k).toFixed(1)} pt · names ${(S.nameFont * k).toFixed(1)} pt · titles ${(S.titleFont * k).toFixed(1)} pt · PNG ${px} × ${Math.round(px * vb[3] / vb[2])} px`;
     $('printNote').title = $('printNote').textContent;
     if (!$('pop').hidden) fillPop();
+  }
+
+  function fitLabels(items, rLab) {
+    const res = items.filter(it => it.res);
+    res.forEach(it => { it.noLab = false; });
+    const need = f => f * 1.15 / rLab * 180 / Math.PI; // degrees of arc one label line needs at the label radius
+    const sides = ['t', 'b'].map(sd => res.filter(it => it.side === sd).sort((x, y) => x.mid - y.mid));
+    let gap = Infinity;
+    sides.forEach(arr => { for (let i = 1; i < arr.length; i++) gap = Math.min(gap, arr[i].mid - arr[i - 1].mid); });
+    const mode = S.labelFit || 'auto', fitF = gap * Math.PI / 180 * rLab / 1.15;
+    let font = S.resFont;
+    if (mode === 'shrink') font = Math.max(2, Math.min(S.resFont, fitF));
+    else if (mode === 'auto') font = Math.max(S.resFont * 0.6, Math.min(S.resFont, fitF));
+    let skipped = 0;
+    if ((mode === 'thin' || mode === 'auto') && font > fitF + 1e-6) {
+      const d = need(font) * 0.98;
+      sides.forEach(arr => {
+        let last = -Infinity;
+        // shared residues are labelled first; the rest fill the space left between them
+        const keep = new Set();
+        arr.filter(it => it.partners > 1).forEach(it => { if (it.mid - last >= d) { keep.add(it); last = it.mid; } });
+        const kept = [...keep];
+        arr.forEach(it => {
+          if (keep.has(it)) return;
+          if (kept.every(k => Math.abs(k.mid - it.mid) >= d)) { keep.add(it); kept.push(it); } else { it.noLab = true; skipped++; }
+        });
+      });
+    }
+    return { font, skipped };
   }
 
   function renderEntTables() {
@@ -496,6 +528,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       <td><select data-k="role" aria-label="Role of chain ${esc(c.id)}">${['binder', 'target', 'ignore'].map(r => `<option value="${r}"${r === c.role ? ' selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select></td>
       <td><input type="text" data-k="name" value="${esc(c.name)}" aria-label="Name for chain ${esc(c.id)}" spellcheck="false"><div class="cdesc">${esc(c.desc || (c.seq ? c.seq + '…' : 'no protein residues'))}</div></td></tr>`).join('');
     $('stPanel').hidden = false; hideStart(); showPanel('data'); setSrc(name);
+    const pred = !!(ST.pred && ST.pred.likely);
+    $('minConf').value = pred ? 70 : 0; confOut();
     setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms, ${ST.chains.length} chains.`);
     if (sug.some(c => c.role === 'binder') && sug.some(c => c.role === 'target')) runContacts(name);
     else setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms. Set at least one binder and one target chain, then find contacts.`);
@@ -505,8 +539,10 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const assign = [...$('chainTable').rows].map(tr => ({ id: tr.dataset.id, role: tr.querySelector('[data-k=role]').value, name: tr.querySelector('[data-k=name]').value }));
     const cut = +$('cutoff').value;
     let res;
-    try { res = window.ChordStruct.contacts(ST, assign, { cutoff: cut, het: $('optHet').checked, water: $('optWater').checked, additives: $('optAdd').checked }); } catch (e) { setStatus(e.message, true); return; }
-    if (!res.npairs) { setStatus('No contacts between the binder and target chains at ' + cut.toFixed(1) + ' Å.', true); return; }
+    const conf = +$('minConf').value;
+    try { res = window.ChordStruct.contacts(ST, assign, { cutoff: cut, het: $('optHet').checked, water: $('optWater').checked, additives: $('optAdd').checked, minConf: conf }); } catch (e) { setStatus(e.message, true); return; }
+    const confTxt = conf > 0 ? `, ignoring atoms with pLDDT below ${conf}` : '';
+    if (!res.npairs) { setStatus('No contacts between the binder and target chains at ' + cut.toFixed(1) + ' Å' + confTxt + '.', true); return; }
     S.data = res.csv; S.groups = ''; S.minW = 0; S.hiddenTypes = []; S.botTitle = '';
     S.order = { top: res.binders.slice(), bottom: res.targets.slice() };
     // re-running on the same structure keeps colours, labels and expansion; a new structure starts fresh
@@ -515,10 +551,12 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     res.targets.forEach((n, i) => { S.ents[n] = Object.assign({ color: TGREY[i % 4], exp: true, label: '' }, keep ? S.ents[n] : {}); });
     S.ents = Object.fromEntries(Object.entries(S.ents).filter(([n]) => res.binders.includes(n) || res.targets.includes(n)));
     syncUI(); update();
-    setStatus(`${typeof name === 'string' ? name + ': ' : ''}${res.npairs} residue pairs (${res.natom.toLocaleString()} atom contacts) within ${cut.toFixed(1)} Å, now in the contact table. Change roles or names and find contacts again if needed.`);
+    setStatus(`${typeof name === 'string' ? name + ': ' : ''}${res.npairs} residue pairs (${res.natom.toLocaleString()} atom contacts) within ${cut.toFixed(1)} Å${confTxt}, now in the contact table.${conf > 0 && ST.pred && ST.pred.likely ? ' The file looks like a predicted model, so its B-factor column is read as pLDDT.' : ''} Change roles or names and find contacts again if needed.`);
   }
   $('bContacts').addEventListener('click', () => runContacts());
   $('cutoff').addEventListener('input', e => { $('o-cutoff').textContent = (+e.target.value).toFixed(1) + ' Å'; });
+  function confOut() { const v = +$('minConf').value; $('o-minConf').textContent = v > 0 ? 'pLDDT ≥ ' + v : 'off'; }
+  $('minConf').addEventListener('input', confOut);
   $('bFetch').addEventListener('click', async () => {
     const id = $('pdbId').value.trim().toUpperCase();
     if (!/^[0-9][A-Z0-9]{3}$/.test(id)) { setStatus('Enter a 4-character PDB code, e.g. 6YAX.', true); return; }
@@ -669,6 +707,154 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('bCsv').addEventListener('click', () => saveFile('contacts.csv', S.data));
   $('bSave').addEventListener('click', () => saveFile('interaction_map_settings.json', JSON.stringify(S, null, 2)));
 
+  // ---------- 3D scripts and supplementary table ----------
+  const AA3 = { ALA: 'Ala', ARG: 'Arg', ASN: 'Asn', ASP: 'Asp', CYS: 'Cys', GLN: 'Gln', GLU: 'Glu', GLY: 'Gly', HIS: 'His', ILE: 'Ile', LEU: 'Leu', LYS: 'Lys', MET: 'Met', PHE: 'Phe', PRO: 'Pro', SER: 'Ser', THR: 'Thr', TRP: 'Trp', TYR: 'Tyr', VAL: 'Val', MSE: 'Mse', SEC: 'Sec', PYL: 'Pyl' };
+  const POLY = new Set([...Object.keys(AA3), 'DA', 'DC', 'DG', 'DT', 'DU', 'DI', 'A', 'C', 'G', 'U', 'I']);
+  // one entry per residue pair, with chain and residue names where the table has them (tables made from structures do)
+  function detail() {
+    const D = parseData(S.data || '');
+    if (D.error) return null;
+    const h = D.h || [], ix = n => h.indexOf(n);
+    const c = { n: ix('contacts'), ts: ix('all_types'), d: ix('min_distance'), bch: ix('binder_chain'), bn: ix('binder_resn'), tch: ix('target_chain'), tn: ix('target_resn') };
+    const g = (r, k) => (r.x && c[k] >= 0 ? r.x[c[k]] || '' : '');
+    const rows = D.rows.map(r => {
+      const ai = resInfo(r.ar), bi = resInfo(r.br);
+      return { a: r.a, ar: r.ar, b: r.b, br: r.br, w: r.w, n: g(r, 'n'), t: g(r, 'ts') || r.t, d: g(r, 'd'),
+        bch: g(r, 'bch') || (r.ar ? ai.ch : ''), bn: g(r, 'bn').toUpperCase(), bnum: r.ar && !isNaN(ai.num) ? ai.num + ai.ins : '',
+        tch: g(r, 'tch') || bi.ch, tn: g(r, 'tn').toUpperCase(), tnum: !isNaN(bi.num) ? bi.num + bi.ins : '', ai, bi };
+    });
+    return { rows, full: c.tch >= 0 && c.bch >= 0 };
+  }
+  const plainName = n => ((S.ents[n] && S.ents[n].label) || n).replace(/<\/?(i|b|sub|sup)>/g, '');
+  const baseName = () => (srcName ? srcName.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '') : 'interaction_map').replace(/[^\w.-]+/g, '_');
+  // which chains (and, for ligands, which residue names) make up each molecule
+  function unitsOf(rows) {
+    const u = new Map();
+    const add = (name, ch, rn) => {
+      if (!ch) return;
+      const m = u.get(name) || u.set(name, new Map()).get(name);
+      const e = m.get(ch) || m.set(ch, { poly: false, het: new Set() }).get(ch);
+      if (!rn || POLY.has(rn)) e.poly = true; else e.het.add(rn);
+    };
+    rows.forEach(r => { add(r.a, r.bch, r.bn); add(r.b, r.tch, r.tn); });
+    return u;
+  }
+  function scriptData() {
+    const D = detail();
+    if (!D || !D.rows.length) { toast('No contacts to export'); return null; }
+    // a target residue takes the colour of the binder with the most contacts to it; shared residues take the mark colour if marking is on
+    const tres = new Map(), bres = new Map();
+    D.rows.forEach(r => {
+      if (r.tnum !== '') {
+        const k = r.tch + '|' + r.tnum + '|' + r.tn;
+        const e = tres.get(k) || tres.set(k, { ch: r.tch, num: r.tnum, rn: r.tn, by: new Map() }).get(k);
+        e.by.set(r.a, (e.by.get(r.a) || 0) + (+r.n || r.w || 1));
+      }
+      if (r.bnum !== '') { const k = r.bch + '|' + r.bnum + '|' + r.bn; if (!bres.has(k)) bres.set(k, { ch: r.bch, num: r.bnum, rn: r.bn, mol: r.a }); }
+    });
+    const mark = S.overlap && S.overlap !== 'none';
+    const colOf = n => (S.ents[n] && S.ents[n].color) || '#888888';
+    tres.forEach(e => { const by = [...e.by].sort((x, y) => y[1] - x[1]); e.shared = by.length > 1; e.col = e.shared && mark ? S.overlapColor : colOf(by[0][0]); });
+    return { D, tres: [...tres.values()], bres: [...bres.values()], units: unitsOf(D.rows), colOf, mark,
+      tops: (S.order.top || []).filter(n => D.rows.some(r => r.a === n)), bots: (S.order.bottom || []).filter(n => D.rows.some(r => r.b === n)) };
+  }
+  const numKey = v => { const m = /^(-?\d+)(.*)$/.exec(String(v)); return m ? [+m[1], m[2]] : [Infinity, String(v)]; };
+  const sortRes = list => list.slice().sort((x, y) => { const a = numKey(x.num), b = numKey(y.num); return String(x.ch).localeCompare(String(y.ch), undefined, { numeric: true }) || a[0] - b[0] || a[1].localeCompare(b[1]); });
+  const pdbCode = () => { const m = /^(\w{4})\.(cif|pdb|ent|mmcif)(\.gz)?$/i.exec(srcName || ''); return m ? m[1].toUpperCase() : ''; };
+  const hexRGB = c => { let h = c.replace('#', ''); if (h.length === 3) h = h.replace(/./g, x => x + x); return [0, 2, 4].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)); };
+  const safe = s => s.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+  function pymolScript() {
+    const X = scriptData(); if (!X) return null;
+    const pr = n => String(n).replace(/^-/, '\\-');
+    const unitSel = n => { const m = X.units.get(n); if (!m) return ''; return [...m].map(([ch, e]) => e.poly ? `chain ${ch}` : [...e.het].map(rn => `(chain ${ch} and resn ${rn})`).join(' or ')).join(' or '); };
+    const resSel = list => {
+      const byCh = new Map(), het = [];
+      sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`(${r.ch ? `chain ${r.ch} and ` : ''}resi ${pr(r.num)} and resn ${r.rn})`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(pr(r.num)); });
+      return [...[...byCh].map(([ch, ns]) => `(${ch ? `chain ${ch} and ` : ''}resi ${ns.join('+')})`), ...het].join(' or ') || 'none';
+    };
+    const code = pdbCode(), L = [];
+    L.push(`# PyMOL script from Chord interaction map (doi:10.5281/zenodo.24858295)`);
+    L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
+    L.push(code ? `fetch ${code}, async=0` : `# load ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
+    if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));
+    L.push('hide everything', 'show cartoon', 'set cartoon_transparency, 0', 'color grey80', 'set stick_radius, 0.2', 'bg_color white');
+    const cols = new Map();
+    const cname = c => { if (!cols.has(c)) { const n = 'cm' + cols.size; cols.set(c, n); L.push(`set_color ${n}, [${hexRGB(c).join(', ')}]`); } return cols.get(c); };
+    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`color ${cname(X.colOf(n))}, ${sel}   # ${plainName(n)}`); });
+    X.tops.forEach(n => { const sel = unitSel(n); if (sel) L.push(`select mol_${safe(plainName(n))}, ${sel}`); });
+    const bS = resSel(X.bres), tS = resSel(X.tres);
+    L.push(`select binder_contacts, ${bS}`, `select target_contacts, ${tS}`);
+    const groups = new Map(); X.tres.forEach(e => { (groups.get(e.col) || groups.set(e.col, []).get(e.col)).push(e); });
+    groups.forEach((list, c) => L.push(`color ${cname(c)}, ${resSel(list)}`));
+    if (X.mark && X.tres.some(e => e.shared)) L.push(`select shared_contacts, ${resSel(X.tres.filter(e => e.shared))}`);
+    L.push('show sticks, (binder_contacts or target_contacts) and not (polymer.protein and name N+C+O)', 'util.cnc("binder_contacts or target_contacts")', 'deselect', 'orient target_contacts');
+    return L.join('\n') + '\n';
+  }
+  function chimeraxScript() {
+    const X = scriptData(); if (!X) return null;
+    const unitSel = n => { const m = X.units.get(n); if (!m) return ''; return [...m].map(([ch, e]) => e.poly ? '' : [...e.het].map(rn => `/${ch}:${rn}`).join(' | ')).filter(Boolean).concat(polyCh(m)).join(' | '); };
+    function polyCh(m) { const p = [...m].filter(([, e]) => e.poly).map(([ch]) => ch); return p.length ? ['/' + p.join(',')] : []; }
+    const resSel = list => {
+      const byCh = new Map(), het = [];
+      sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`${r.ch ? '/' + r.ch : ''}:${r.num}&:${r.rn}`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(r.num); });
+      return [...[...byCh].map(([ch, ns]) => `${ch ? '/' + ch : ''}:${ns.join(',')}`), ...het].join(' | ');
+    };
+    const code = pdbCode(), L = [];
+    L.push(`# ChimeraX script from Chord interaction map (doi:10.5281/zenodo.24858295)`);
+    L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
+    L.push(code ? `open ${code}` : `# open ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
+    if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));
+    L.push('hide atoms', 'cartoon', 'color lightgray', 'set bgColor white', 'lighting soft');
+    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`color ${sel} ${X.colOf(n)}   # ${plainName(n)}`); });
+    const bS = resSel(X.bres), tS = resSel(X.tres);
+    if (bS) L.push(`name frozen binder_contacts ${bS}`);
+    if (tS) L.push(`name frozen target_contacts ${tS}`);
+    const groups = new Map(); X.tres.forEach(e => { (groups.get(e.col) || groups.set(e.col, []).get(e.col)).push(e); });
+    groups.forEach((list, c) => L.push(`color ${resSel(list)} ${c}`));
+    const both = [bS && 'binder_contacts', tS && 'target_contacts'].filter(Boolean).join(' | ');
+    if (both) L.push(`show (${both}) & (sidechain | ~protein) atoms`, 'style stick', `color (${both}) byhetero`);
+    if (tS) L.push('view target_contacts');
+    return L.join('\n') + '\n';
+  }
+  $('bPml').addEventListener('click', () => { const t = pymolScript(); if (t) saveFile(baseName() + '_contacts.pml', new Blob([t], { type: 'text/plain' })); });
+  $('bCxc').addEventListener('click', () => { const t = chimeraxScript(); if (t) saveFile(baseName() + '_contacts.cxc', new Blob([t], { type: 'text/plain' })); });
+
+  function suppTable() {
+    const D = detail();
+    if (!D || !D.rows.length) return null;
+    const rn = (name, num, lab) => (name ? (AA3[name] || name) + num : lab.replace(/^[^:]+:/, ''));
+    const oT = S.order.top || [], oB = S.order.bottom || [];
+    const rows = D.rows.slice().sort((x, y) => (oT.indexOf(x.a) - oT.indexOf(y.a)) || (oB.indexOf(x.b) - oB.indexOf(y.b)) ||
+      x.tch.localeCompare(y.tch, undefined, { numeric: true }) || (x.bi.num - y.bi.num) || x.bi.ins.localeCompare(y.bi.ins) ||
+      x.bch.localeCompare(y.bch, undefined, { numeric: true }) || (x.ai.num - y.ai.num) || x.ai.ins.localeCompare(y.ai.ins));
+    const cols = [
+      ['Binder', r => plainName(r.a)], ['Binder chain', r => r.bch], ['Binder residue', r => (r.ar ? rn(r.bn, r.bnum, r.ar) : '')],
+      ['Target', r => plainName(r.b)], ['Target chain', r => r.tch], ['Target residue', r => rn(r.tn, r.tnum, r.br)],
+      ['Atom contacts', r => r.n || (r.w !== 1 ? String(+r.w.toFixed(3)) : '')], ['Min. distance (Å)', r => r.d],
+      ['Interaction types', r => { const ts = r.t.split(/;\s*/).filter(Boolean), sp = ts.filter(x => x.toLowerCase() !== 'other'); return (sp.length ? sp : ts).join('; '); }]
+    ].filter(([, f]) => rows.some(r => f(r) !== ''));
+    if (!D.rows.some(r => r.n) && cols.some(c => c[0] === 'Atom contacts')) cols.find(c => c[0] === 'Atom contacts')[0] = 'Weight';
+    return { head: cols.map(c => c[0]), body: rows.map(r => cols.map(c => String(c[1](r)))) };
+  }
+  const csvCell = v => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  $('bSupp').addEventListener('click', () => {
+    const T = suppTable(); if (!T) { toast('No contacts to export'); return; }
+    saveFile(baseName() + '_supplementary_contacts.csv', new Blob(['\ufeff' + [T.head, ...T.body].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  });
+  $('bSuppCopy').addEventListener('click', async () => {
+    const T = suppTable(); if (!T) { toast('No contacts to export'); return; }
+    const tsv = [T.head, ...T.body].map(r => r.join('\t')).join('\n');
+    const td = 'style="border:1px solid #999;padding:2px 6px"';
+    const html = `<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:9pt"><thead><tr>${T.head.map(h => `<th ${td}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${T.body.map(r => `<tr>${r.map(v => `<td ${td}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    try {
+      if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tsv], { type: 'text/plain' }) })]);
+      else await navigator.clipboard.writeText(tsv);
+      toast(`Table copied: ${T.body.length} rows`);
+    } catch (e) {
+      try { await navigator.clipboard.writeText(tsv); toast(`Table copied as text: ${T.body.length} rows`); } catch (e2) { toast('Clipboard not available here: use the CSV'); }
+    }
+  });
+
 
   // ---------- studio layout: panels, export menu, zoom, start screen ----------
   const PANELS = ['data', 'mols', 'res', 'layout', 'rib', 'lab', 'export'];
@@ -777,7 +963,48 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     popN = n; popSide = side; $('pop').hidden = false; fillPop(); placePop(x, y);
   }
   function closePop() { popN = null; const p = $('pop'); if (p) p.hidden = true; }
+  // drag a molecule along its side to reorder; a short press is still a click
+  let drag = null, noClick = false;
+  const wrap = a => ((a + 540) % 360) - 180;
+  svg.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const el = e.target.closest('[data-i]'); if (!el || !M || !M.items) return;
+    const it = M.items.find(x => String(x.i) === el.dataset.i); if (!it) return;
+    drag = { ent: it.ent, side: it.side === 't' ? 'top' : 'bottom', sd: it.side, x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.moved = true; closePop(); svg.classList.add('dragging');
+      try { svg.setPointerCapture(e.pointerId); } catch (er) {}
+    }
+    const order = S.order[drag.side]; if (!order || order.length < 2 || !M.items) return;
+    const ctm = svg.getScreenCTM(); if (!ctm) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    const centre = drag.sd === 't' ? S.rot : S.rot + 180;
+    const ang = wrap(Math.atan2(p.x, -p.y) * 180 / Math.PI - centre);
+    const span = new Map();
+    M.items.filter(i => i.side === drag.sd).forEach(i => { const s0 = span.get(i.ent) || [Infinity, -Infinity]; span.set(i.ent, [Math.min(s0[0], i.a0), Math.max(s0[1], i.a1)]); });
+    const off = n => (n === drag.ent ? ang : span.has(n) ? wrap((span.get(n)[0] + span.get(n)[1]) / 2 - centre) : null);
+    const shown = order.filter(n => off(n) !== null && n !== drag.ent);
+    if (!shown.length) return;
+    // angles run clockwise: left to right on top, right to left along the bottom
+    const asc = drag.sd === 't' ? S.topDir === 'ltr' : S.botDir !== 'ltr';
+    const sorted = [...shown, drag.ent].sort((a, b) => (asc ? off(a) - off(b) : off(b) - off(a)));
+    const hidden = order.filter(n => !sorted.includes(n));
+    const next = sorted.concat(hidden);
+    if (next.join('\u0001') !== order.join('\u0001')) { S.order[drag.side] = next; render(); }
+  });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const moved = drag.moved; drag = null; svg.classList.remove('dragging');
+    if (moved) { noClick = true; setTimeout(() => { noClick = false; }, 0); update(); }
+  };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
   svg.addEventListener('click', e => {
+    if (noClick) { noClick = false; return; }
     const t = e.target.closest('[data-title]');
     if (t) { closePop(); showPanel('lab'); const inp = $(t.dataset.title === 'top' ? 'c-topTitle' : 'c-botTitle'); inp.focus(); inp.select(); return; }
     const el = e.target.closest('[data-i]'); if (!el || !M || !M.items) return;
