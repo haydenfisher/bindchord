@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chord Interaction Map</title>
-<meta name="description" content="Make chord-style interaction maps of binder–residue contacts, with binder sectors of any width. Runs in your browser; exports SVG and PNG.">
+<meta name="description" content="Make chord-style interaction maps of binder–residue contacts, with binder sectors of any width. Reads PDB/mmCIF, runs in your browser, exports SVG and PNG.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Ccircle r='8' fill='none' stroke='%230b4f8a' stroke-width='2.4'/%3E%3Cpath d='M-5 6Q0 0 4-7' stroke='%23c1121f' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <style>
 /* VOICE work: a figure-making tool for structural biology papers, quiet and exact
@@ -20,112 +20,167 @@ html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 h1{font:600 clamp(26px,3.2vw,36px)/1.05 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.02em;margin:0}
 header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding:20px max(3vw,16px) 12px}
-header p{margin:0;color:var(--mute);max-width:62ch}
-.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:16px;padding:0 max(3vw,16px) 32px;align-items:start}
-.plate{position:sticky;top:12px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px}
+header p{margin:0;color:var(--mute);max-width:66ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:16px;padding:0 max(3vw,16px) 32px;align-items:start}
+.plate{position:sticky;top:12px;background:#fff;color:#10131a;border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .plate.tr{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
-#fig{width:100%;height:auto;max-height:calc(100vh - 150px);display:block}
-#msg{color:#c1121f;font-size:14px;min-height:0}
+#fig{width:100%;height:auto;max-height:calc(100vh - 170px);display:block}
+#msg{color:#c1121f;font-size:14px}
+#msg:empty{display:none}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.bar .note{color:#5b6270;font-size:13px;margin-left:auto}
+.note{color:#5b6270;font-size:13px}
+.plate .note{margin:0}
 .side{display:flex;flex-direction:column;gap:10px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:6px}
 summary{cursor:pointer;padding:10px 14px;font:600 16px/1.3 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;list-style-position:inside}
 .sec{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px}
-.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.6em;gap:8px;align-items:center}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr) 3.8em;gap:8px;align-items:center}
 .row label,.lab{font-size:14px;color:var(--mute)}
 .row output{font-variant-numeric:tabular-nums;text-align:right;font-size:14px;white-space:nowrap}
-.row2{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px;align-items:center}
+.row2{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px;align-items:center}
+h3{font-size:14px;margin:6px 0 0;font-weight:600}
 input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 input[type=text],input[type=number],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:100%}
 textarea{font:13px/1.45 ui-monospace,Menlo,monospace;min-height:150px;resize:vertical;white-space:pre;overflow:auto}
 input[type=color]{width:38px;height:32px;border:1px solid var(--line);border-radius:4px;padding:1px;background:var(--panel)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button,.btn{font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1px solid var(--acc);color:var(--acc);background:transparent;border-radius:4px;padding:0 14px;min-height:38px;cursor:pointer;display:inline-flex;align-items:center}
+button,.btn{font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1px solid var(--acc);color:var(--acc);background:transparent;border-radius:4px;padding:0 14px;min-height:38px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 button:hover,.btn:hover{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+button:disabled{opacity:.4;cursor:default}
 button.pri{background:var(--hot);border-color:var(--hot);color:#fff}
 button.pri:hover{background:#9e0e19}
 .plate button{border-color:#0b4f8a;color:#0b4f8a}
 .plate button.pri{color:#fff;border-color:#c1121f}
+.plate select{background:#fff;color:#10131a;border-color:#ccd}
 button.ico{min-height:32px;padding:0 9px}
 table{border-collapse:collapse;width:100%}
-td{padding:3px 4px;vertical-align:middle}
-td.nm{font-weight:600;overflow-wrap:anywhere}
-td input[type=number]{width:5.2em;padding:4px 6px}
+td,th{padding:3px 4px;vertical-align:middle;text-align:left}
+th{font-size:13px;font-weight:600;color:var(--mute)}
+td input[type=number]{width:4.6em;padding:4px 6px}
+td input[type=text]{padding:4px 6px}
+td.c{text-align:center}
+.cid{font-weight:600;white-space:nowrap}
+.cdesc{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 .hint{font-size:13px;color:var(--mute);margin:0}
 .hint code{font-size:12px}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px}
-.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.chk input,td input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+.chks{display:flex;flex-wrap:wrap;gap:4px 16px}
+.drop{border:1.5px dashed var(--line);border-radius:6px;padding:14px;text-align:center;color:var(--mute);font-size:14px}
+.status{font-size:14px;margin:0}
+.status.err{color:#c1121f}
+#dropAll{position:fixed;inset:0;background:color-mix(in srgb,#0b4f8a 18%,transparent);border:3px dashed #0b4f8a;display:none;align-items:center;justify-content:center;font:600 22px/1.2 system-ui,sans-serif;color:#0b4f8a;z-index:10;pointer-events:none}
+#dropAll.on{display:flex}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#10131a;color:#fff;padding:8px 14px;border-radius:4px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11}
+#toast.on{opacity:1}
+#fig .rib{transition:fill-opacity .12s}
+#fig.dim .rib{fill-opacity:.05 !important;stroke-opacity:.1}
+#fig.dim .rib.hi{fill-opacity:.9 !important;stroke-opacity:1}
+#fig [data-i]{cursor:pointer}
 footer{padding:8px max(3vw,16px) 28px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
 footer p{margin:12px 0 0;max-width:90ch}
 footer a{color:var(--acc)}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#10131a;color:#fff;padding:8px 14px;border-radius:4px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.on{opacity:1}
-#fig .rib{transition:fill-opacity .12s}
-#fig.dim .rib{fill-opacity:.06 !important;stroke-opacity:.1}
-#fig.dim .rib.hi{fill-opacity:.9 !important;stroke-opacity:1}
-#fig [data-b],#fig [data-r]{cursor:pointer}
-@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.plate{position:static}#fig{max-height:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.plate{position:static}#fig{max-height:none}}
 @media(prefers-reduced-motion:reduce){#fig .rib,#toast{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <h1>Chord interaction map</h1>
-  <p>Binder sectors take any width you like, independent of the residue width. Paste your contact table, adjust, export SVG or PNG. Everything runs in your browser: your data is never uploaded.</p>
+  <p>Binder sectors take any width you like, independent of the residue width. Drop a PDB/mmCIF file or paste a contact table, adjust, export SVG or PNG. Everything runs in your browser: your data is never uploaded.</p>
 </header>
 <main class="app">
   <section class="plate" id="plate">
     <svg id="fig" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chord interaction map"></svg>
     <div id="msg"></div>
     <div class="bar">
+      <button class="ico" id="bUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
+      <button class="ico" id="bRedo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo">↷</button>
       <button class="pri" id="bSvg">Download SVG</button>
       <button id="bPng">Download PNG</button>
-      <select id="pngScale" aria-label="PNG resolution" style="width:auto;font-size:14px;padding:4px 6px">
-        <option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option>
-      </select>
       <button id="bCopy">Copy SVG</button>
-      <span class="note" id="stats"></span>
     </div>
+    <p class="note" id="stats"></p>
+    <p class="note" id="printNote"></p>
   </section>
 
   <aside class="side">
-    <details open>
-      <summary>Data</summary>
+    <details open id="secStruct">
+      <summary>Structure</summary>
       <div class="sec">
-        <p class="hint">Long format: <code>binder, residue, weight, type</code> (weight and type optional; comma, tab or space separated). A matrix also works: binders across the top, residues down the side, numbers in the cells. Weight can be contact count, BSA, etc.</p>
-        <textarea id="data" spellcheck="false" aria-label="Interaction data"></textarea>
+        <div class="drop">Drop a <b>.pdb</b> or <b>.cif</b> file anywhere on the page (.gz is fine), or
+          <label class="btn" for="stFile" style="display:inline-flex;margin-left:4px">Choose file…</label>
+          <input type="file" id="stFile" accept=".pdb,.ent,.cif,.mmcif,.gz" hidden></div>
         <div class="bar">
-          <label class="btn" for="file">Load file…</label>
+          <input type="text" id="pdbId" placeholder="PDB code, e.g. 6YAX" maxlength="4" style="width:12em" aria-label="PDB code" spellcheck="false">
+          <button id="bFetch">Fetch from RCSB</button>
+        </div>
+        <p class="status" id="stStatus"></p>
+        <div id="stPanel" hidden>
+          <table>
+            <thead><tr><th>Chain</th><th>Role</th><th>Name (same name merges chains)</th></tr></thead>
+            <tbody id="chainTable"></tbody>
+          </table>
+          <p class="hint" style="margin-top:8px">If the file holds several copies of the complex, one copy is selected and the rest are set to ignore. For a homodimer target, set both chains to target.</p>
+          <div class="row" style="margin-top:10px"><label for="cutoff">Distance cutoff</label><input type="range" id="cutoff" min="3" max="6" step="0.1" value="4"><output id="o-cutoff">4.0 Å</output></div>
+          <div class="chks">
+            <label class="chk"><input type="checkbox" id="optHet" checked> Ligands and glycans</label>
+            <label class="chk"><input type="checkbox" id="optWater"> Waters</label>
+            <label class="chk"><input type="checkbox" id="optAdd"> Additives (PEG, glycerol, ions…)</label>
+          </div>
+          <div class="bar" style="margin-top:10px"><button class="pri" id="bContacts">Find contacts</button></div>
+          <p class="hint" style="margin-top:8px">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from distances and atom types only: salt bridge (Lys/Arg to Asp/Glu ≤ 4 Å), H-bond (N/O pairs ≤ 3.5 Å), hydrophobic (side-chain carbons), other. Check key interactions with PISA, PLIP or similar.</p>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Contact table</summary>
+      <div class="sec">
+        <p class="hint">One contact per row. Columns: <code>binder</code>, <code>residue</code> (target residue), and optionally <code>target</code> (target protein, for several targets), <code>binder_residue</code> (to show binder residues), <code>weight</code>/<code>contacts</code>, <code>type</code>. A matrix (binders across, residues down) also works.</p>
+        <textarea id="data" spellcheck="false" aria-label="Contact table"></textarea>
+        <div class="bar">
+          <label class="btn" for="file">Load table…</label>
           <input type="file" id="file" accept=".csv,.tsv,.txt,.dat" hidden>
-          <button id="bEx">Load example</button>
+          <button id="bCsv">Export CSV</button>
+          <select id="exSel" style="width:auto" aria-label="Load an example"><option value="">Load an example…</option><option value="1">Three binders, one target</option><option value="2">Two targets, binder residues</option></select>
         </div>
         <p class="hint">The example data are synthetic, for demonstration only.</p>
       </div>
     </details>
 
     <details open>
-      <summary>Binders</summary>
+      <summary>Binders and targets</summary>
       <div class="sec">
-        <div class="row"><label for="c-binderWidth">Default width</label><input type="range" id="c-binderWidth" min="0.5" max="30" step="0.5"><output id="o-binderWidth"></output></div>
-        <p class="hint">Width is in residue units: 1 = same as one residue. Override per binder below; leave blank to use the default.</p>
-        <table><tbody id="binTable"></tbody></table>
+        <div class="row"><label for="c-binderWidth">Default sector width</label><input type="range" id="c-binderWidth" min="0.5" max="30" step="0.5"><output id="o-binderWidth"></output></div>
+        <p class="hint">Width is in residue units (1 = one residue) for molecules drawn as a single sector. Tick <b>Residues</b> to split a molecule into its residues instead (needs residue columns).</p>
+        <h3>Top side</h3>
+        <table><thead><tr><th></th><th>Label</th><th class="c">Residues</th><th>Width</th><th></th></tr></thead><tbody id="entTop"></tbody></table>
+        <h3>Bottom side</h3>
+        <table><thead><tr><th></th><th>Label</th><th class="c">Residues</th><th>Width</th><th></th></tr></thead><tbody id="entBot"></tbody></table>
+        <div class="row2"><span class="lab">Top colours</span>
+          <select id="palette"><option value="">Apply a palette…</option><option value="default">Default</option><option value="okabe">Okabe–Ito (colour-blind safe)</option><option value="tol">Tol bright (colour-blind safe)</option><option value="greys">Greys</option></select></div>
+        <p class="hint">Labels accept <code>&lt;i&gt;</code>, <code>&lt;b&gt;</code>, <code>&lt;sub&gt;</code>, <code>&lt;sup&gt;</code>, e.g. <code>&lt;i&gt;h&lt;/i&gt;FcγRIIB</code>.</p>
       </div>
     </details>
 
-    <details open>
+    <details>
       <summary>Layout</summary>
-      <div class="sec" id="layoutSec"></div>
+      <div class="sec" id="layoutSec">
+        <div class="row2"><span class="lab">Top order</span><select id="c-topDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
+        <div class="row2"><span class="lab">Bottom order</span><select id="c-botDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
+      </div>
     </details>
 
     <details>
       <summary>Residues and groups</summary>
-      <div class="sec">
-        <div class="row2"><span class="lab">Residue order</span>
-          <select id="c-resDir"><option value="ccw">Ascending anticlockwise</option><option value="cw">Ascending clockwise</option></select></div>
-        <p class="hint">Groups colour the residue track (domains, chains). One per line: <code>name | start-end | colour</code>, using residue numbers.</p>
-        <textarea id="groups" spellcheck="false" aria-label="Residue groups" style="min-height:80px"></textarea>
-        <div class="row"><label for="c-ungrouped">Ungrouped colour</label><input type="color" id="c-ungrouped"><span></span></div>
+      <div class="sec" id="resSec">
+        <p class="hint">Groups colour the residue track (domains, CDRs, chains). One per line: <code>name | start-end | colour | molecule</code>. Molecule is optional (blank = all). A chain prefix such as <code>H:95-102</code> limits a range to one chain.</p>
+        <textarea id="groups" spellcheck="false" aria-label="Residue groups" style="min-height:90px"></textarea>
+        <label class="chk"><input type="checkbox" id="c-chainPrefix"> Show chain prefix in labels (e.g. H:Y100)</label>
+        <div class="row2"><span class="lab">Shared residues</span><select id="c-overlap"><option value="none">Not marked</option><option value="dot">Dot</option><option value="bold">Bold label</option><option value="both">Dot and bold label</option></select></div>
+        <div class="row"><label for="c-overlapColor">Mark colour</label><input type="color" id="c-overlapColor"><span></span></div>
+        <p class="hint">Shared residues are contacted by more than one molecule on the other side, e.g. overlapping epitopes of competing antibodies.</p>
       </div>
     </details>
 
@@ -133,12 +188,15 @@ footer a{color:var(--acc)}
       <summary>Ribbons</summary>
       <div class="sec" id="ribSec">
         <div class="row2"><span class="lab">Colour by</span>
-          <select id="c-colorBy"><option value="binder">Binder</option><option value="group">Residue group</option><option value="type">Interaction type</option><option value="single">Single colour</option></select></div>
+          <select id="c-colorBy"><option value="binder">Top molecule</option><option value="target">Bottom molecule</option><option value="group">Bottom residue group</option><option value="type">Interaction type</option><option value="single">Single colour</option></select></div>
         <div class="row2"><span class="lab">Ribbon width</span>
           <select id="c-weightMode"><option value="equal">Equal share per residue</option><option value="weight">Proportional to weight</option></select></div>
         <div class="row"><label for="c-single">Single colour</label><input type="color" id="c-single"><span></span></div>
         <div class="row2"><span class="lab">Type colours</span><input type="text" id="c-typeColors" spellcheck="false" aria-label="Type colours"></div>
-        <p class="hint">Type colours, in order of first appearance: comma-separated hex values. A legend is drawn when colouring by type.</p>
+        <p class="hint">Type colours, in order of first appearance: comma-separated hex values.</p>
+        <h3>Filters</h3>
+        <div class="row"><label for="c-minW">Hide weight below</label><input type="range" id="c-minW" min="0" max="10" step="1"><output id="o-minW"></output></div>
+        <div class="chks" id="typeFilters"></div>
       </div>
     </details>
 
@@ -147,7 +205,7 @@ footer a{color:var(--acc)}
       <div class="sec" id="labSec">
         <div class="row2"><span class="lab">Top title</span><input type="text" id="c-topTitle" spellcheck="false"></div>
         <div class="row2"><span class="lab">Bottom title</span><input type="text" id="c-botTitle" spellcheck="false"></div>
-        <p class="hint">Titles accept <code>&lt;i&gt;</code>, <code>&lt;b&gt;</code>, <code>&lt;sub&gt;</code>, <code>&lt;sup&gt;</code>, e.g. <code>&lt;i&gt;h&lt;/i&gt;FcγRIIB</code>.</p>
+        <label class="chk"><input type="checkbox" id="c-showNames"> Name molecules shown as residues</label>
         <div class="row2"><span class="lab">Font</span>
           <select id="c-font"><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica Neue</option><option value="Verdana, Geneva, sans-serif">Verdana</option><option value="'Times New Roman', Times, serif">Times</option></select></div>
         <div class="row"><label for="c-labelColor">Label colour</label><input type="color" id="c-labelColor"><span></span></div>
@@ -156,16 +214,19 @@ footer a{color:var(--acc)}
     </details>
 
     <details>
-      <summary>Settings</summary>
-      <div class="sec">
-        <label class="chk"><input type="checkbox" id="c-transparent"> Transparent background on export</label>
+      <summary>Export and settings</summary>
+      <div class="sec" id="expSec">
+        <div class="row"><label for="c-widthMM">Printed width</label><input type="range" id="c-widthMM" min="40" max="190" step="1"><output id="o-widthMM"></output></div>
+        <div class="row2"><span class="lab">PNG resolution</span><select id="c-dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi</option></select></div>
+        <p class="hint">89 mm is a typical single column, 183 mm a full page width. Exports are sized to this width; the note under the figure gives the printed font sizes.</p>
+        <label class="chk"><input type="checkbox" id="c-transparent"> Transparent background</label>
         <div class="bar">
           <button id="bSave">Save settings</button>
           <label class="btn" for="setFile">Load settings…</label>
-          <input type="file" id="setFile" accept=".json" hidden>
+          <input type="file" id="setFile" accept=".json,.svg" hidden>
           <button id="bReset">Reset all</button>
         </div>
-        <p class="hint">Settings (data included) are kept in this browser between visits. Save them as JSON to reproduce a figure later.</p>
+        <p class="hint">Exported SVGs carry their settings: drop one back on the page to edit it again. Settings are also kept in this browser between visits.</p>
       </div>
     </details>
   </aside>
@@ -174,354 +235,9 @@ footer a{color:var(--acc)}
   <p>Made by Hayden Fisher (ESRF, The European Synchrotron). Free to use and modify under the <a href="https://opensource.org/license/mit">MIT licence</a>.
   If a figure made here appears in your work, please cite: Fisher, H. (2026). <i>Chord interaction map</i> [software].</p>
 </footer>
+<div id="dropAll">Drop a structure, table, settings or SVG file</div>
 <div id="toast" role="status"></div>
-
-<script>
-{
-const EXAMPLE = `binder,residue,contacts,type
-Nb-A,N24,3,H-bond
-Nb-A,D27,2,Hydrophobic
-Nb-A,F28,6,Salt bridge
-Nb-A,V31,4,H-bond
-Nb-A,R33,7,H-bond
-Nb-A,E35,7,H-bond
-Nb-A,Y58,2,Hydrophobic
-Nb-A,Y60,1,Salt bridge
-Nb-A,Q61,1,Hydrophobic
-Nb-A,D64,3,H-bond
-Nb-A,G98,2,Salt bridge
-Nb-A,W101,3,H-bond
-Fab-C,Q61,4,H-bond
-Fab-C,D64,2,Salt bridge
-Fab-C,I66,8,Hydrophobic
-Fab-C,G98,7,Hydrophobic
-Fab-C,W101,8,Salt bridge
-Fab-C,S104,6,H-bond
-Fab-C,H105,4,H-bond
-Fab-C,M140,8,Hydrophobic
-Fab-C,S142,5,Salt bridge
-Fab-C,E145,2,Salt bridge
-Fab-C,H147,6,H-bond
-Fab-C,T150,7,H-bond
-Fab-C,E152,6,H-bond
-Fab-C,P178,8,Salt bridge
-Fab-C,S181,2,Hydrophobic
-Nb-B,H147,5,Salt bridge
-Nb-B,T150,2,H-bond
-Nb-B,E152,5,Hydrophobic
-Nb-B,S155,5,Hydrophobic
-Nb-B,P158,1,Hydrophobic
-Nb-B,S181,6,H-bond
-Nb-B,F183,8,H-bond
-Nb-B,M186,3,Hydrophobic
-Nb-B,Q190,7,Hydrophobic
-Nb-B,T192,2,H-bond
-Nb-B,Q195,5,Hydrophobic
-Nb-B,R198,5,Hydrophobic`;
-const EX_GROUPS = `Domain 1 | 1-115 | #6e6e6e
-Domain 2 | 116-220 | #b4b4b4`;
-const EX_BINDERS = {"Nb-A":{color:"#3a55d4"},"Nb-B":{color:"#8b3fc9"},"Fab-C":{color:"#b3261e"}};
-const PALETTE = ['#3a55d4','#8b3fc9','#b3261e','#d98a0b','#16865f','#0b7fa8','#c2417a','#5d6b2f'];
-
-const DEF = {
-  data: EXAMPLE, groups: EX_GROUPS, binders: EX_BINDERS, order: ['Nb-A','Fab-C','Nb-B'],
-  binderWidth: 1, binderGap: 1, resGap: 0.8, groupGap: 0, sideGap: 30, rot: 0, resDir: 'ccw',
-  radius: 200, track: 9, linkGap: 2, resFill: 0.92, binFill: 0.95, bend: 0, opacity: 0.6, stroke: 0.6,
-  colorBy: 'binder', weightMode: 'equal', single: '#7a7a7a', typeColors: '#c1121f, #0b4f8a, #d98a0b, #16865f, #6a4c93, #555555',
-  ungrouped: '#9a9a9a', font: 'Arial, Helvetica, sans-serif', resFont: 12, binFont: 12, titleFont: 22,
-  labelPad: 5, titlePad: 10, labelColor: '#222222', titleColor: '#5a5a5a',
-  topTitle: 'Binders', botTitle: 'Target protein', transparent: false
-};
-const KEY = 'chord-map-v2';
-const clone = o => JSON.parse(JSON.stringify(o));
-let S = clone(DEF);
-let stored = null;
-try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-if (stored) S = Object.assign(clone(DEF), stored);
-else S.binderWidth = 4; // open the tool showing wide binder sectors
-
-const LAYOUT = [
-  ['radius','Circle radius',80,400,5,'px'],
-  ['track','Track thickness',2,40,1,'px'],
-  ['sideGap','Gap binders–residues',0,90,1,'°'],
-  ['binderGap','Gap between binders',0,15,0.1,'°'],
-  ['resGap','Gap between residues',0,5,0.05,'°'],
-  ['groupGap','Extra gap between groups',0,20,0.5,'°'],
-  ['rot','Rotation',-180,180,1,'°']
-];
-const RIB = [
-  ['opacity','Opacity',0.05,1,0.05,''],
-  ['stroke','White outline',0,3,0.1,'px'],
-  ['bend','Bend outward',0,0.8,0.02,''],
-  ['linkGap','Gap to track',0,20,0.5,'px'],
-  ['resFill','Fill at residue',0.3,1,0.01,''],
-  ['binFill','Fill at binder',0.3,1,0.01,'']
-];
-const LAB = [
-  ['resFont','Residue labels',6,30,0.5,'pt'],
-  ['binFont','Binder labels',6,30,0.5,'pt'],
-  ['titleFont','Titles',8,48,1,'pt'],
-  ['labelPad','Label distance',0,30,0.5,'px'],
-  ['titlePad','Title distance',0,60,1,'px']
-];
-const rowHTML = ([k,l,mn,mx,st]) => `<div class="row"><label for="c-${k}">${l}</label><input type="range" id="c-${k}" min="${mn}" max="${mx}" step="${st}"><output id="o-${k}"></output></div>`;
-const $ = id => document.getElementById(id);
-$('layoutSec').innerHTML = LAYOUT.map(rowHTML).join('');
-$('ribSec').insertAdjacentHTML('beforeend', RIB.map(rowHTML).join(''));
-$('labSec').insertAdjacentHTML('beforeend', LAB.map(rowHTML).join(''));
-const UNITS = Object.fromEntries([...LAYOUT, ...RIB, ...LAB, ['binderWidth','',0,0,0,'×']].map(r => [r[0], r[5]]));
-const SLIDERS = Object.keys(UNITS);
-const PLAIN = ['resDir','colorBy','weightMode','single','typeColors','ungrouped','font','labelColor','titleColor','topTitle','botTitle'];
-
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rich = s => esc(s)
-  .replace(/&lt;i&gt;(.*?)&lt;\/i&gt;/g, '<tspan font-style="italic">$1</tspan>')
-  .replace(/&lt;b&gt;(.*?)&lt;\/b&gt;/g, '<tspan font-weight="bold">$1</tspan>')
-  .replace(/&lt;sub&gt;(.*?)&lt;\/sub&gt;/g, '<tspan baseline-shift="sub" font-size="70%">$1</tspan>')
-  .replace(/&lt;sup&gt;(.*?)&lt;\/sup&gt;/g, '<tspan baseline-shift="super" font-size="70%">$1</tspan>');
-const resNum = s => { const m = String(s).match(/(-?\d+)(?!.*\d)/); return m ? +m[1] : NaN; };
-const isNum = s => s !== '' && !isNaN(+s);
-const mod = x => ((x % 360) + 360) % 360;
-
-function parseData(text) {
-  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-  if (!lines.length) return { error: 'No data yet: paste a table on the right.' };
-  const d = lines[0].includes('\t') ? '\t' : lines[0].includes(',') ? ',' : lines[0].includes(';') ? ';' : /\s+/;
-  const rows = lines.map(l => l.split(d).map(s => s.trim().replace(/^"|"$/g, '')));
-  const h = rows[0].map(x => x.toLowerCase());
-  const find = re => h.findIndex(x => re.test(x));
-  let bi = find(/^(binder|source|from|partner|ligand|antibody|fab|nanobody|chain|molecule)/);
-  let ri = find(/^(residue|res|target|to|position)/);
-  const raw = [];
-  if (bi >= 0 && ri >= 0) {
-    const wi = find(/weight|value|count|contact|bsa|area|score|^n$/), ti = find(/type|interaction|class|kind/);
-    rows.slice(1).forEach(r => { if (r[bi] && r[ri]) raw.push({ b: r[bi], r: r[ri], w: wi >= 0 && isNum(r[wi]) ? +r[wi] : 1, t: ti >= 0 ? (r[ti] || '') : '' }); });
-  } else if (rows.length > 1 && rows[0].length > 2 && rows.slice(1).every(r => r.slice(1).every(c => c === '' || isNum(c)))) {
-    // matrix: the longer axis is taken as residues
-    const cols = rows[0].slice(1), rlab = rows.slice(1).map(r => r[0]);
-    const resDown = rlab.length >= cols.length;
-    rows.slice(1).forEach((r, i) => r.slice(1).forEach((c, j) => {
-      if (isNum(c) && +c > 0) raw.push(resDown ? { b: cols[j], r: rlab[i], w: +c, t: '' } : { b: rlab[i], r: cols[j], w: +c, t: '' });
-    }));
-  } else {
-    // no recognised header: binder, residue, weight, type by position
-    const body = rows[0].length >= 2 && isNum(rows[0][2] ?? '1') && !/^(binder|residue)/.test(h[0]) ? rows : rows.slice(1);
-    body.forEach(r => { if (r.length >= 2) raw.push({ b: r[0], r: r[1], w: isNum(r[2] ?? '') ? +r[2] : 1, t: r[3] || '' }); });
-  }
-  if (!raw.length) return { error: 'Could not read any interactions. Expected columns: binder, residue (and optional weight, type).' };
-  const agg = new Map();
-  raw.forEach(x => { const k = x.b + '\u0000' + x.r; if (agg.has(k)) agg.get(k).w += x.w; else agg.set(k, { ...x }); });
-  return { links: [...agg.values()] };
-}
-
-function parseGroups(text) {
-  return text.split(/\r?\n/).map(l => l.split('|').map(s => s.trim())).filter(p => p.length >= 2 && p[0]).map(p => {
-    const m = p[1].match(/(-?\d+)\s*[-–:to]+\s*(-?\d+)/);
-    return m ? { name: p[0], lo: +m[1], hi: +m[2], color: /^#[0-9a-f]{3,8}$/i.test(p[2] || '') ? p[2] : null } : null;
-  }).filter(Boolean);
-}
-
-const pt = (a, r) => { const t = a * Math.PI / 180; return [r * Math.sin(t), -r * Math.cos(t)]; };
-const P = (a, r) => pt(a, r).map(v => v.toFixed(2)).join(',');
-const sector = (a0, a1, r0, r1) => { const L = a1 - a0 > 180 ? 1 : 0; return `M${P(a0, r1)}A${r1},${r1} 0 ${L} 1 ${P(a1, r1)}L${P(a1, r0)}A${r0},${r0} 0 ${L} 0 ${P(a0, r0)}Z`; };
-function ribbon(a0, a1, b0, b1, r, bend) {
-  const ua = pt((a0 + a1) / 2, 1), ub = pt((b0 + b1) / 2, 1);
-  const cp = [((ua[0] + ub[0]) / 2 * r * bend).toFixed(2), ((ua[1] + ub[1]) / 2 * r * bend).toFixed(2)].join(',');
-  const la = a1 - a0 > 180 ? 1 : 0, lb = b1 - b0 > 180 ? 1 : 0;
-  return `M${P(a0, r)}A${r},${r} 0 ${la} 1 ${P(a1, r)}Q${cp} ${P(b0, r)}A${r},${r} 0 ${lb} 1 ${P(b1, r)}Q${cp} ${P(a0, r)}Z`;
-}
-function label(a, r, txt, size, cls, attr) {
-  const [x, y] = pt(a, r), right = mod(a) < 180;
-  const rot = right ? a - 90 : a + 90;
-  return `<text class="${cls}" ${attr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" text-anchor="${right ? 'start' : 'end'}" dominant-baseline="central" font-size="${size}">${esc(txt)}</text>`;
-}
-
-const svg = $('fig');
-let lastModel = null;
-function render() {
-  const D = parseData(S.data);
-  $('msg').textContent = D.error || '';
-  if (D.error) { svg.innerHTML = ''; $('stats').textContent = ''; return; }
-  const links = D.links;
-  const binNames = [...new Set(links.map(l => l.b))];
-  S.order = S.order.filter(b => binNames.includes(b)).concat(binNames.filter(b => !S.order.includes(b)));
-  S.order.forEach((b, i) => { if (!S.binders[b]) S.binders[b] = { color: PALETTE[i % PALETTE.length] }; });
-  const groups = parseGroups(S.groups);
-  const groupOf = n => groups.findIndex(g => n >= g.lo && n <= g.hi);
-  let res = [...new Set(links.map(l => l.r))].map(name => { const n = resNum(name); return { name, n, g: isNaN(n) ? -1 : groupOf(n) }; });
-  res.sort((a, b) => (isNaN(a.n) - isNaN(b.n)) || (a.n - b.n) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const bins = S.order.map(name => ({ name, w: +(S.binders[name].w || S.binderWidth), color: S.binders[name].color }));
-  const n = res.length, m = bins.length;
-  let trans = 0; for (let i = 1; i < n; i++) if (res[i].g !== res[i - 1].g) trans++;
-  const fixed = (n - 1) * S.resGap + trans * S.groupGap + (m - 1) * S.binderGap + 2 * S.sideGap;
-  const u = (360 - fixed) / (n + bins.reduce((s, b) => s + b.w, 0));
-  if (u <= 0) { $('msg').textContent = 'The gaps take up the whole circle: reduce the gaps or binder widths.'; svg.innerHTML = ''; return; }
-  const binTot = bins.reduce((s, b) => s + b.w * u, 0) + (m - 1) * S.binderGap;
-  let cur = S.rot - binTot / 2;
-  bins.forEach(b => { b.a0 = cur; b.a1 = cur + b.w * u; b.mid = (b.a0 + b.a1) / 2; cur = b.a1 + S.binderGap; });
-  cur = cur - S.binderGap + S.sideGap;
-  const placed = S.resDir === 'ccw' ? [...res].reverse() : res;
-  placed.forEach((r, i) => {
-    if (i > 0) cur += S.resGap + (r.g !== placed[i - 1].g ? S.groupGap : 0);
-    r.a0 = cur; r.a1 = cur + u; r.mid = cur + u / 2; cur = r.a1;
-  });
-  const bIdx = new Map(bins.map((b, i) => [b.name, i])), rIdx = new Map(res.map((r, i) => [r.name, i]));
-  const L = links.map(l => ({ ...l, bi: bIdx.get(l.b), ri: rIdx.get(l.r) }));
-  const wt = l => S.weightMode === 'weight' ? Math.max(l.w, 0) : 1;
-  // assign sub-arcs: order each sector's links by where their partner sits, so ribbons do not cross
-  const slot = (sec, ls, partnerMid, fill, key) => {
-    ls.sort((x, y) => mod(partnerMid(y) - sec.mid) - mod(partnerMid(x) - sec.mid));
-    const tot = ls.reduce((s, l) => s + wt(l), 0) || 1, W = (sec.a1 - sec.a0) * fill;
-    let c = sec.a0 + (sec.a1 - sec.a0 - W) / 2;
-    ls.forEach(l => { const w = W * wt(l) / tot; l[key] = [c, c + w]; c += w; });
-  };
-  res.forEach((r, i) => slot(r, L.filter(l => l.ri === i), l => bins[l.bi].mid, S.resFill, 'ra'));
-  bins.forEach((b, i) => slot(b, L.filter(l => l.bi === i), l => res[l.ri].mid, S.binFill, 'ba'));
-
-  const types = [...new Set(L.map(l => l.t).filter(Boolean))];
-  const tcol = S.typeColors.split(/[,\s]+/).filter(c => /^#[0-9a-f]{3,8}$/i.test(c));
-  const gcol = g => (g >= 0 && groups[g].color) || S.ungrouped;
-  const color = l => S.colorBy === 'group' ? gcol(res[l.ri].g) : S.colorBy === 'single' ? S.single
-    : S.colorBy === 'type' ? (l.t ? tcol[types.indexOf(l.t) % tcol.length] || '#888' : '#999') : bins[l.bi].color;
-
-  const R = S.radius, T = S.track, rL = R - S.linkGap;
-  const ff = esc(S.font);
-  let out = `<rect id="bgRect" fill="#fff"/><g font-family="${ff}">`;
-  out += `<g class="ribs">` + L.map(l => `<path class="rib" data-bi="${l.bi}" data-ri="${l.ri}" d="${ribbon(l.ra[0], l.ra[1], l.ba[0], l.ba[1], rL, S.bend)}" fill="${color(l)}" fill-opacity="${S.opacity}" stroke="#fff" stroke-width="${S.stroke}" stroke-opacity="${S.stroke > 0 ? 1 : 0}"><title>${esc(l.b)} – ${esc(l.r)}${S.weightMode === 'weight' || l.w !== 1 ? ' (' + esc(l.w) + ')' : ''}${l.t ? ' · ' + esc(l.t) : ''}</title></path>`).join('') + `</g>`;
-  out += `<g class="trk">` + res.map((r, i) => `<path data-r="${i}" d="${sector(r.a0, r.a1, R, R + T)}" fill="${gcol(r.g)}"><title>${esc(r.name)}</title></path>`).join('')
-    + bins.map((b, i) => `<path data-b="${i}" d="${sector(b.a0, b.a1, R, R + T)}" fill="${b.color}"><title>${esc(b.name)}</title></path>`).join('') + `</g>`;
-  out += `<g id="resLab" fill="${S.labelColor}">` + res.map((r, i) => label(r.mid, R + T + S.labelPad, r.name, S.resFont, '', `data-r="${i}"`)).join('') + `</g>`;
-  out += `<g id="binLab" fill="${S.labelColor}">` + bins.map((b, i) => label(b.mid, R + T + S.labelPad, b.name, S.binFont, '', `data-b="${i}"`)).join('') + `</g>`;
-  out += `<g id="titles" fill="${S.titleColor}" font-size="${S.titleFont}" text-anchor="middle"></g><g id="legend"></g></g>`;
-  svg.innerHTML = out;
-
-  // second pass: titles sit just beyond the measured label extents
-  const top = $('binLab').getBBox(), bot = $('resLab').getBBox();
-  let tt = '';
-  if (S.topTitle.trim()) tt += `<text x="0" y="${(Math.min(top.y, -R - T) - S.titlePad).toFixed(1)}">${rich(S.topTitle)}</text>`;
-  if (S.botTitle.trim()) tt += `<text x="0" y="${(Math.max(bot.y + bot.height, R + T) + S.titlePad + S.titleFont * 0.8).toFixed(1)}">${rich(S.botTitle)}</text>`;
-  $('titles').innerHTML = tt;
-  if (S.colorBy === 'type' && types.length) {
-    const bb = svg.querySelector('g[font-family]').getBBox(), fs = S.resFont;
-    $('legend').innerHTML = types.map((t, i) => `<rect x="${bb.x + bb.width + 16}" y="${bb.y + i * fs * 1.6}" width="${fs}" height="${fs}" fill="${tcol[i % tcol.length] || '#888'}" fill-opacity="${Math.max(S.opacity, .5)}"/><text x="${bb.x + bb.width + 16 + fs * 1.5}" y="${bb.y + i * fs * 1.6 + fs / 2}" dominant-baseline="central" font-size="${fs}" fill="${S.labelColor}">${esc(t)}</text>`).join('');
-  }
-  const bb = svg.querySelector('g[font-family]').getBBox(), pad = 12;
-  const vb = [bb.x - pad, bb.y - pad, bb.width + 2 * pad, bb.height + 2 * pad].map(v => +v.toFixed(1));
-  svg.setAttribute('viewBox', vb.join(' '));
-  const bg = $('bgRect');
-  ['x','y','width','height'].forEach((k, i) => bg.setAttribute(k, vb[i]));
-  bg.setAttribute('fill', S.transparent ? 'none' : '#fff');
-  $('plate').classList.toggle('tr', S.transparent);
-  lastModel = { vb };
-  $('stats').textContent = `${m} binder${m > 1 ? 's' : ''} · ${n} residues · ${L.length} contacts · residue = ${u.toFixed(2)}°`;
-  renderBinTable(bins);
-}
-
-function renderBinTable(bins) {
-  const t = $('binTable');
-  if (t.contains(document.activeElement)) return; // do not rebuild under the cursor
-  t.innerHTML = bins.map((b, i) => `<tr data-name="${esc(b.name)}">
-    <td><input type="color" value="${esc(b.color)}" data-k="color" aria-label="Colour of ${esc(b.name)}"></td>
-    <td class="nm">${esc(b.name)}</td>
-    <td><input type="number" min="0.1" step="0.5" placeholder="${S.binderWidth}" value="${S.binders[b.name].w ?? ''}" data-k="w" aria-label="Width of ${esc(b.name)}"></td>
-    <td style="white-space:nowrap"><button class="ico" data-mv="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(b.name)} anticlockwise">←</button> <button class="ico" data-mv="1" ${i < bins.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(b.name)} clockwise">→</button></td></tr>`).join('');
-}
-
-let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 300); }
-function update() { render(); save(); }
-function syncUI() {
-  SLIDERS.forEach(k => { $('c-' + k).value = S[k]; $('o-' + k).textContent = S[k] + UNITS[k]; });
-  PLAIN.forEach(k => { $('c-' + k).value = S[k]; });
-  $('c-transparent').checked = S.transparent;
-  $('data').value = S.data; $('groups').value = S.groups;
-  $('binTable').innerHTML = '';
-}
-
-SLIDERS.forEach(k => $('c-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('o-' + k).textContent = S[k] + UNITS[k]; if (k === 'binderWidth') $('binTable').innerHTML = ''; update(); }));
-PLAIN.forEach(k => $('c-' + k).addEventListener('input', e => { S[k] = e.target.value; update(); }));
-$('c-transparent').addEventListener('change', e => { S.transparent = e.target.checked; update(); });
-$('data').addEventListener('input', e => { S.data = e.target.value; update(); });
-$('groups').addEventListener('input', e => { S.groups = e.target.value; update(); });
-$('binTable').addEventListener('input', e => {
-  const tr = e.target.closest('tr'), k = e.target.dataset.k; if (!tr || !k) return;
-  const b = S.binders[tr.dataset.name];
-  if (k === 'color') b.color = e.target.value;
-  else { const v = parseFloat(e.target.value); if (v > 0) b.w = v; else delete b.w; }
-  update();
-});
-$('binTable').addEventListener('click', e => {
-  const btn = e.target.closest('[data-mv]'); if (!btn) return;
-  const name = btn.closest('tr').dataset.name, i = S.order.indexOf(name), j = i + +btn.dataset.mv;
-  if (j < 0 || j >= S.order.length) return;
-  [S.order[i], S.order[j]] = [S.order[j], S.order[i]];
-  $('binTable').innerHTML = ''; btn.blur(); update();
-});
-$('bEx').addEventListener('click', () => { Object.assign(S, { data: EXAMPLE, groups: EX_GROUPS, binders: clone(EX_BINDERS), order: ['Nb-A','Fab-C','Nb-B'] }); syncUI(); update(); });
-$('bReset').addEventListener('click', () => { S = clone(DEF); S.binderWidth = 4; syncUI(); update(); toast('Reset to defaults'); });
-$('file').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; S.data = await f.text(); $('data').value = S.data; e.target.value = ''; update(); });
-$('setFile').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return; e.target.value = '';
-  try { const o = JSON.parse(await f.text()); S = Object.assign(clone(DEF), o); syncUI(); update(); toast('Settings loaded'); }
-  catch (err) { toast('That file is not a settings JSON'); }
-});
-
-// hover: highlight one sector's ribbons
-svg.addEventListener('mouseover', e => {
-  const el = e.target.closest('[data-b],[data-r]');
-  svg.querySelectorAll('.rib.hi').forEach(p => p.classList.remove('hi'));
-  if (!el) { svg.classList.remove('dim'); return; }
-  const sel = el.dataset.b !== undefined ? `.rib[data-bi="${el.dataset.b}"]` : `.rib[data-ri="${el.dataset.r}"]`;
-  svg.querySelectorAll(sel).forEach(p => p.classList.add('hi'));
-  svg.classList.add('dim');
-});
-svg.addEventListener('mouseleave', () => { svg.classList.remove('dim'); svg.querySelectorAll('.rib.hi').forEach(p => p.classList.remove('hi')); });
-
-// export
-let dl = null;
-try { window.claude?.use?.('downloads').then(d => { dl = d; }).catch(() => {}); } catch (e) {}
-function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
-async function saveFile(name, data) {
-  if (dl) {
-    try { await dl.save({ filename: name, data }); toast('Saved ' + name); }
-    catch (e) { toast(e && e.code === 'declined' ? 'Save cancelled' : 'Could not save here (' + (e && e.code || 'error') + '); try Copy SVG'); }
-    return;
-  }
-  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
-  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
-}
-function svgText() {
-  if (!lastModel) return '';
-  const c = svg.cloneNode(true);
-  c.removeAttribute('class'); c.removeAttribute('id'); c.removeAttribute('role'); c.removeAttribute('aria-label');
-  c.querySelectorAll('.hi').forEach(p => p.classList.remove('hi'));
-  c.querySelectorAll('[data-b],[data-r],[data-bi],[data-ri]').forEach(p => ['data-b','data-r','data-bi','data-ri'].forEach(a => p.removeAttribute(a)));
-  if (S.transparent) c.querySelector('#bgRect')?.remove();
-  c.setAttribute('width', lastModel.vb[2]); c.setAttribute('height', lastModel.vb[3]);
-  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c);
-}
-const fname = ext => 'interaction_map.' + ext;
-$('bSvg').addEventListener('click', () => { const s = svgText(); if (s) saveFile(fname('svg'), new Blob([s], { type: 'image/svg+xml' })); });
-$('bCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(svgText()); toast('SVG copied to clipboard'); } catch (e) { toast('Clipboard not available here'); } });
-$('bPng').addEventListener('click', () => {
-  const s = svgText(); if (!s) return;
-  const k = +$('pngScale').value, [, , w, h] = lastModel.vb;
-  const img = new Image();
-  img.onload = () => {
-    const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
-    const cx = cv.getContext('2d'); cx.scale(k, k); cx.drawImage(img, 0, 0, w, h);
-    cv.toBlob(b => b ? saveFile(fname('png'), b) : toast('PNG export failed'), 'image/png');
-  };
-  img.onerror = () => toast('PNG export failed; use SVG');
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
-});
-$('bSave').addEventListener('click', () => saveFile('interaction_map_settings.json', JSON.stringify(S, null, 2)));
-
-syncUI();
-render();
-}
-</script>
+<script src="js/structure.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

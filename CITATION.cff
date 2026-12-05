@@ -10,9 +10,10 @@ version: 1.0.0
 date-released: 2026-12-05
 license: MIT
 abstract: >-
-  A browser tool for chord-style interaction maps of binder–residue contacts,
-  with binder sectors of adjustable width. Runs entirely client-side and
-  exports SVG and PNG.
+  A browser tool for chord-style interaction maps of binder–target contacts,
+  with binder sectors of adjustable width, residue-level views on either side,
+  several targets, and contacts read directly from PDB/mmCIF files. Runs
+  entirely client-side and exports SVG and PNG.
 keywords:
   - structural biology
   - protein interactions
