@@ -112,6 +112,11 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
 
   const KEY = 'chord-map-v3';
   let S = clone(DEF);
+  let firstVisit = false;
+  try { firstVisit = !localStorage.getItem(KEY); } catch (e) {}
+  let srcName = '';
+  try { srcName = localStorage.getItem(KEY + '-src') || ''; } catch (e) {}
+  function setSrc(n) { srcName = String(n || '').replace(/^.*[\\/]/, ''); try { localStorage.setItem(KEY + '-src', srcName); } catch (e) {} }
   try { const st = JSON.parse(localStorage.getItem(KEY)); if (st) S = Object.assign(clone(DEF), st); } catch (e) {}
 
   // ---------- controls ----------
@@ -289,7 +294,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     $('msg').textContent = M.error || '';
     renderEntTables();
     renderFilters();
-    if (M.error) { svg.innerHTML = ''; $('stats').textContent = ''; $('printNote').textContent = ''; return; }
+    if (M.error) { svg.innerHTML = ''; $('stats').textContent = ''; $('printNote').textContent = ''; $('srcChip').textContent = srcName; closePop(); return; }
     const { items, links, groups } = M;
     const R = S.radius, T = S.track, rL = R - S.linkGap;
     const tcol = S.typeColors.split(/[,\s]+/).filter(c => /^#[0-9a-f]{3,8}$/i.test(c));
@@ -327,8 +332,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     }
     let bb = $('content').getBBox();
     let tt = '';
-    if (S.topTitle.trim()) tt += `<text x="0" y="${(bb.y - S.titlePad).toFixed(1)}">${rich(S.topTitle)}</text>`;
-    if (S.botTitle.trim()) tt += `<text x="0" y="${(bb.y + bb.height + S.titlePad + S.titleFont * 0.8).toFixed(1)}">${rich(S.botTitle)}</text>`;
+    if (S.topTitle.trim()) tt += `<text data-title="top" x="0" y="${(bb.y - S.titlePad).toFixed(1)}">${rich(S.topTitle)}</text>`;
+    if (S.botTitle.trim()) tt += `<text data-title="bottom" x="0" y="${(bb.y + bb.height + S.titlePad + S.titleFont * 0.8).toFixed(1)}">${rich(S.botTitle)}</text>`;
     $('titles').innerHTML = tt;
     if (S.colorBy === 'type' && M.types.length) {
       const fs = S.resFont, lx = bb.x + bb.width + 16;
@@ -342,13 +347,19 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     ['x', 'y', 'width', 'height'].forEach((k, i) => bg.setAttribute(k, vb[i]));
     bg.setAttribute('fill', S.transparent ? 'none' : '#fff');
     $('plate').classList.toggle('tr', S.transparent);
+    $('plate').style.setProperty('--ar', (vb[2] / vb[3]).toFixed(4));
+    $('plate').style.setProperty('--wmm', S.widthMM);
     M.vb = vb;
     const nT = new Set(items.filter(i => i.side === 't').map(i => i.ent)).size, nB = new Set(items.filter(i => i.side === 'b').map(i => i.ent)).size;
     const nR = items.filter(i => i.res).length, nS = items.filter(shared).length;
     const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-    $('stats').textContent = `${nT} top and ${nB} bottom molecule${nT + nB > 2 ? 's' : ''} · ${pl(nR, 'residue')} · ${pl(links.length, 'ribbon')}${nS ? ` · ${pl(nS, 'shared residue')}` : ''} · residue = ${M.u.toFixed(2)}°`;
+    $('stats').textContent = `${pl(nR, 'residue')} · ${pl(links.length, 'ribbon')}${nS ? ` · ${pl(nS, 'shared residue')}` : ''} · residue = ${M.u.toFixed(2)}°`;
+    $('srcChip').textContent = (srcName ? srcName + ' · ' : '') + `${pl(nT, 'binder')} · ${pl(nB, 'target')}`;
+    $('bSizeChip').textContent = `${S.widthMM} mm · ${S.widthMM <= 95 ? 'single column' : S.widthMM <= 140 ? '1.5 columns' : 'full width'}`;
     const k = S.widthMM / vb[2] / 0.35278, px = Math.round(S.widthMM / 25.4 * +S.dpi);
-    $('printNote').textContent = `At ${S.widthMM} mm wide: residue labels ${(S.resFont * k).toFixed(1)} pt, sector labels ${(S.binFont * k).toFixed(1)} pt, names ${(S.nameFont * k).toFixed(1)} pt, titles ${(S.titleFont * k).toFixed(1)} pt. PNG ${px} × ${Math.round(px * vb[3] / vb[2])} px.`;
+    $('printNote').textContent = `At ${S.widthMM} mm: residue labels ${(S.resFont * k).toFixed(1)} pt · sector labels ${(S.binFont * k).toFixed(1)} pt · names ${(S.nameFont * k).toFixed(1)} pt · titles ${(S.titleFont * k).toFixed(1)} pt · PNG ${px} × ${Math.round(px * vb[3] / vb[2])} px`;
+    $('printNote').title = $('printNote').textContent;
+    if (!$('pop').hidden) fillPop();
   }
 
   function renderEntTables() {
@@ -445,7 +456,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   });
   $('exSel').addEventListener('change', e => {
     const ex = EXAMPLES[e.target.value]; e.target.value = ''; if (!ex) return;
-    Object.assign(S, clone(ex), { minW: 0, hiddenTypes: [] }); syncUI(); update(); toast('Example loaded');
+    Object.assign(S, clone(ex), { minW: 0, hiddenTypes: [] }); setSrc('Synthetic example'); hideStart(); syncUI(); update(); toast('Example loaded');
   });
   $('bReset').addEventListener('click', () => { applySettings({}); toast('Reset to defaults'); });
   $('bUndo').addEventListener('click', undo);
@@ -484,7 +495,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       <td><div class="cid">${esc(c.id)}</div><div class="cdesc">${c.nres} res</div></td>
       <td><select data-k="role" aria-label="Role of chain ${esc(c.id)}">${['binder', 'target', 'ignore'].map(r => `<option value="${r}"${r === c.role ? ' selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select></td>
       <td><input type="text" data-k="name" value="${esc(c.name)}" aria-label="Name for chain ${esc(c.id)}" spellcheck="false"><div class="cdesc">${esc(c.desc || (c.seq ? c.seq + '…' : 'no protein residues'))}</div></td></tr>`).join('');
-    $('stPanel').hidden = false; $('secStruct').open = true;
+    $('stPanel').hidden = false; hideStart(); showPanel('data'); setSrc(name);
     setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms, ${ST.chains.length} chains.`);
     if (sug.some(c => c.role === 'binder') && sug.some(c => c.role === 'target')) runContacts(name);
     else setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms. Set at least one binder and one target chain, then find contacts.`);
@@ -578,10 +589,10 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   async function handleFile(f) {
     try {
       const { name, text } = await readFile(f);
-      if (/\.svg$/i.test(name)) { applySettings(settingsFromSVG(text)); toast('Figure settings restored from SVG'); return; }
-      if (/\.json$/i.test(name)) { applySettings(JSON.parse(text)); toast('Settings loaded'); return; }
+      if (/\.svg$/i.test(name)) { applySettings(settingsFromSVG(text)); setSrc(name); hideStart(); toast('Figure settings restored from SVG'); return; }
+      if (/\.json$/i.test(name)) { applySettings(JSON.parse(text)); hideStart(); toast('Settings loaded'); return; }
       if (/\.(pdb|ent|cif|mmcif)$/i.test(name) || (!/\.(csv|tsv|txt|dat)$/i.test(name) && /^(HEADER|ATOM {2}|HETATM|data_)/m.test(text.slice(0, 20000)))) { await loadStructure(text, name); return; }
-      S.data = text; $('data').value = text; update(); toast('Table loaded');
+      S.data = text; $('data').value = text; setSrc(name); hideStart(); update(); toast('Table loaded');
     } catch (e) { toast('Could not open ' + f.name + ': ' + e.message); }
   }
   [['stFile'], ['file'], ['setFile']].forEach(([id]) => $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); }));
@@ -611,7 +622,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     if (!M || !M.vb) return '';
     const c = svg.cloneNode(true);
     ['class', 'id', 'role', 'aria-label'].forEach(a => c.removeAttribute(a));
-    c.querySelectorAll('*').forEach(el => { ['data-a', 'data-b', 'data-i', 'data-e', 'class'].forEach(a => el.removeAttribute(a)); if (el.id) el.removeAttribute('id'); });
+    c.querySelectorAll('*').forEach(el => { ['data-a', 'data-b', 'data-i', 'data-e', 'data-title', 'class'].forEach(a => el.removeAttribute(a)); if (el.id) el.removeAttribute('id'); });
     if (S.transparent) c.querySelector('rect[fill="none"]')?.remove();
     c.setAttribute('width', w); c.setAttribute('height', h);
     c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -658,10 +669,139 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('bCsv').addEventListener('click', () => saveFile('contacts.csv', S.data));
   $('bSave').addEventListener('click', () => saveFile('interaction_map_settings.json', JSON.stringify(S, null, 2)));
 
+
+  // ---------- studio layout: panels, export menu, zoom, start screen ----------
+  const PANELS = ['data', 'mols', 'res', 'layout', 'rib', 'lab', 'export'];
+  function showPanel(p) {
+    if (!PANELS.includes(p)) p = 'mols';
+    document.querySelectorAll('.rail [data-p]').forEach(b => { const on = b.dataset.p === p; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+    PANELS.forEach(k => { $('p-' + k).hidden = k !== p; });
+    try { localStorage.setItem(KEY + '-panel', p); } catch (e) {}
+  }
+  document.querySelector('.rail').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { showPanel(b.dataset.p); document.querySelector('.panel').scrollTop = 0; } });
+  document.querySelector('.rail').addEventListener('keydown', e => {
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+    const bs = [...document.querySelectorAll('.rail [data-p]')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); const j = (i + (/Up|Left/.test(e.key) ? -1 : 1) + bs.length) % bs.length;
+    bs[j].focus(); showPanel(bs[j].dataset.p);
+  });
+  let startPanel = 'mols';
+  try { startPanel = localStorage.getItem(KEY + '-panel') || 'mols'; } catch (e) {}
+  showPanel(startPanel);
+
+  const menu = $('expMenu');
+  function setMenu(open) { menu.hidden = !open; $('bExport').setAttribute('aria-expanded', open); if (open) menu.querySelector('button').focus(); }
+  $('bExport').addEventListener('click', e => { e.stopPropagation(); setMenu(menu.hidden); });
+  menu.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    setMenu(false);
+    if (b.dataset.proxy) $(b.dataset.proxy).click();
+    if (b.dataset.go) showPanel(b.dataset.go);
+  });
+  document.querySelectorAll('.pane [data-proxy]').forEach(b => b.addEventListener('click', () => $(b.dataset.proxy).click()));
+  document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.menuWrap')) setMenu(false); });
+
+  function setZoom(print) {
+    $('stage').classList.toggle('print', print);
+    $('zFit').setAttribute('aria-pressed', !print); $('zPrint').setAttribute('aria-pressed', print);
+  }
+  $('zFit').addEventListener('click', () => setZoom(false));
+  $('zPrint').addEventListener('click', () => setZoom(true));
+  $('bSizeChip').addEventListener('click', () => { showPanel('export'); $('c-widthMM').focus(); });
+
+  // start screen
+  const ring = c => `<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" stroke="#dfe3e9" stroke-width="5"/><path d="M9 13 A17 17 0 0 1 35 13" fill="none" stroke="${c}" stroke-width="5"/><path d="M14 13 Q22 22 30 36 M28 12 Q20 24 12 34" fill="none" stroke="${c}" stroke-opacity=".45" stroke-width="2.4"/></svg>`;
+  const EXCOL = ['#3a55d4', '#b3261e', '#16865f', '#d98a0b', '#8b3fc9', '#0b7fa8'];
+  $('exGrid').innerHTML = PDB_EXAMPLES.map((x, i) => {
+    const [kind, rest] = x.label.split(': '), t0 = rest.replace(/\s*\(\w{4}\)$/, ''), title = t0[0].toUpperCase() + t0.slice(1);
+    return `<button class="exCard" data-pdb="${i}">${ring(EXCOL[i % 6])}<span><small>${esc(kind)}</small><b>${esc(title)}</b><span>${x.id}</span></span></button>`;
+  }).join('') + [['1', 'Three binders, one target'], ['2', 'Two targets, binder residues']].map(([k, t], i) =>
+    `<button class="exCard" data-syn="${k}">${ring(i ? '#5d6b2f' : '#c2417a')}<span><small>Synthetic data</small><b>${t}</b><span>no download needed</span></span></button>`).join('');
+  $('exGrid').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pdb) { hideStart(); showPanel('data'); loadPdbExample(PDB_EXAMPLES[b.dataset.pdb]); }
+    else if (b.dataset.syn) { $('exSel').value = b.dataset.syn; $('exSel').dispatchEvent(new Event('change')); showPanel('mols'); }
+  });
+  function showStart() {
+    closePop(); setMenu(false);
+    $('startBack').hidden = !(M && !M.error && S.data.trim());
+    $('start').hidden = false; $('start').scrollTop = 0;
+    setTimeout(() => $('startPdb').focus(), 0);
+  }
+  function hideStart() { $('start').hidden = true; }
+  $('bStart').addEventListener('click', showStart);
+  $('startClose').addEventListener('click', hideStart);
+  $('startFetch').addEventListener('submit', e => {
+    e.preventDefault();
+    $('pdbId').value = $('startPdb').value.trim(); hideStart(); showPanel('data'); $('bFetch').click();
+  });
+  $('startTable').addEventListener('click', () => { hideStart(); showPanel('data'); $('data').focus(); $('data').select(); });
+
+  // ---------- click a sector or label to edit it ----------
+  let popN = null, popSide = 'top';
+  const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  function fillPop() {
+    const e = popN && S.ents[popN];
+    if (!e || !(S.order[popSide] || []).includes(popN)) { closePop(); return; }
+    const has = (popSide === 'top' ? M.hasT : M.hasB) || {}, exp = e.exp && !!has[popN], arr = S.order[popSide], i = arr.indexOf(popN);
+    $('popName').textContent = plain(entLabel(popN));
+    $('popDot').style.background = e.color;
+    $('popSide').textContent = popSide === 'top' ? 'top' : 'bottom';
+    if (document.activeElement !== $('popLabel')) { $('popLabel').value = e.label || ''; $('popLabel').placeholder = popN; }
+    const cols = [...new Set([...PAL.default.slice(0, 5), TGREY[0], e.color.toLowerCase()])];
+    $('popSw').innerHTML = cols.map(c => `<button data-c="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c === e.color.toLowerCase()}"></button>`).join('') +
+      `<input type="color" id="popCol" value="${esc(e.color)}" aria-label="Custom colour">`;
+    $('popWRow').hidden = exp;
+    if (document.activeElement !== $('popW')) $('popW').value = e.w ?? S.binderWidth;
+    $('popExp').checked = exp; $('popExp').disabled = !has[popN];
+    $('popExpRow').title = has[popN] ? '' : 'No residue column for this molecule';
+    $('popL').disabled = i <= 0; $('popR').disabled = i >= arr.length - 1;
+  }
+  function placePop(x, y) {
+    const p = $('pop'), w = p.offsetWidth, h = p.offsetHeight;
+    let left = x + 16, top = y - 24;
+    if (left + w > innerWidth - 8) left = x - w - 16;
+    p.style.left = Math.max(8, left) + 'px';
+    p.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+  }
+  function openPop(n, side, x, y) {
+    popN = n; popSide = side; $('pop').hidden = false; fillPop(); placePop(x, y);
+  }
+  function closePop() { popN = null; const p = $('pop'); if (p) p.hidden = true; }
+  svg.addEventListener('click', e => {
+    const t = e.target.closest('[data-title]');
+    if (t) { closePop(); showPanel('lab'); const inp = $(t.dataset.title === 'top' ? 'c-topTitle' : 'c-botTitle'); inp.focus(); inp.select(); return; }
+    const el = e.target.closest('[data-i]'); if (!el || !M || !M.items) return;
+    const it = M.items.find(x => String(x.i) === el.dataset.i); if (!it) return;
+    openPop(it.ent, it.side === 't' ? 'top' : 'bottom', e.clientX, e.clientY);
+  });
+  const popEnt = () => S.ents[popN];
+  $('popX').addEventListener('click', closePop);
+  $('popLabel').addEventListener('input', e => { popEnt().label = e.target.value; update(); });
+  $('popSw').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; popEnt().color = b.dataset.c; update(); });
+  $('popSw').addEventListener('input', e => { if (e.target.id === 'popCol') { popEnt().color = e.target.value; update(); } });
+  $('popW').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v > 0) { popEnt().w = v; update(); } });
+  [['popWm', -0.5], ['popWp', 0.5]].forEach(([id, d]) => $(id).addEventListener('click', () => {
+    const ent = popEnt(); ent.w = Math.max(0.5, +((ent.w ?? S.binderWidth) + d).toFixed(2)); $('popW').value = ent.w; update();
+  }));
+  $('popExp').addEventListener('change', e => { popEnt().exp = e.target.checked; update(); });
+  [['popL', -1], ['popR', 1]].forEach(([id, d]) => $(id).addEventListener('click', () => {
+    const arr = S.order[popSide], i = arr.indexOf(popN), j = i + d; if (j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]]; update();
+  }));
+  document.addEventListener('mousedown', e => { if (!$('pop').hidden && !e.target.closest('#pop') && !e.target.closest('#fig [data-i]')) closePop(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('pop').hidden) closePop();
+    else if (!menu.hidden) { setMenu(false); $('bExport').focus(); }
+    else if (!$('start').hidden && !$('startBack').hidden) hideStart();
+  });
+
   // expose a small hook for testing in the console
-  window.ChordMap = { state: () => S, model: () => M, loadStructure, runContacts, loadPdbExample, PDB_EXAMPLES, svgText, setPngDpi, handleFile };
+  window.ChordMap = { state: () => S, model: () => M, showStart, showPanel, openPop, loadStructure, runContacts, loadPdbExample, PDB_EXAMPLES, svgText, setPngDpi, handleFile };
 
   syncUI();
   render();
   undoBtns();
+  if (firstVisit) showStart();
 })();

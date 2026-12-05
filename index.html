@@ -5,238 +5,403 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chord Interaction Map</title>
 <meta name="description" content="Make chord-style interaction maps of binder–residue contacts, with binder sectors of any width. Reads PDB/mmCIF, runs in your browser, exports SVG and PNG.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Ccircle r='8' fill='none' stroke='%230b4f8a' stroke-width='2.4'/%3E%3Cpath d='M-5 6Q0 0 4-7' stroke='%23c1121f' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Ccircle r='8' fill='none' stroke='%2316191d' stroke-width='2.4' stroke-dasharray='11 2.5'/%3E%3Cpath d='M-5 -4Q0 0 3.5 6' stroke='%232f5bd3' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-/* VOICE work: a figure-making tool for structural biology papers, quiet and exact
-   IDEA a scientific plate on the bench: the figure is the page, controls are the margin notes
-   PICTURE the live chord interaction map, drawn large on a white plate, ribbons highlight on hover
-   COLOUR white plate, ink #10131a, prussian #0b4f8a for controls, carmine #c1121f for the one action
-   TYPE system serif for titles + system sans for controls (no external font requests); the figure uses system fonts so exports match
-   LAYOUT laptop: plate left (sticky), control column right; phone: title, plate, controls stacked */
-:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1217);--panel:light-dark(#ffffff,#171b22);--ink:light-dark(#10131a,#e7e9ee);--mute:light-dark(#5b6270,#9aa2b1);--line:light-dark(#dfe2e8,#2a303b);--acc:light-dark(#0b4f8a,#6fa8e0);--hot:#c1121f}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Studio layout: top bar, a rail of panels, one settings panel at a time, the figure fitted to the space left, a status bar.
+   Clicking a sector or label in the figure opens a small editor next to it. One accent colour; system fonts only, so no requests to other sites. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1217);--panel:light-dark(#ffffff,#171b22);--ink:light-dark(#16191d,#e7e9ee);--mute:light-dark(#5b6470,#9aa2b1);--line:light-dark(#e3e6eb,#2a303b);--soft:light-dark(#f1f3f6,#212631);--acc:light-dark(#2f5bd3,#8aa9f2);--accTint:light-dark(#eaf0fd,#1e2a47);--onAcc:light-dark(#ffffff,#0f1217);--err:light-dark(#b42318,#f97066);--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
-h1{font:600 clamp(26px,3.2vw,36px)/1.05 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.02em;margin:0}
-header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding:20px max(3vw,16px) 12px}
-header p{margin:0;color:var(--mute);max-width:66ch}
-.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:16px;padding:0 max(3vw,16px) 32px;align-items:start}
-.plate{position:sticky;top:12px;background:#fff;color:#10131a;border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.plate.tr{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
-#fig{width:100%;height:auto;max-height:calc(100vh - 170px);display:block}
-#msg{color:#c1121f;font-size:14px}
-#msg:empty{display:none}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.note{color:#5b6270;font-size:13px}
-.plate .note{margin:0}
-.side{display:flex;flex-direction:column;gap:10px}
-details{background:var(--panel);border:1px solid var(--line);border-radius:6px}
-summary{cursor:pointer;padding:10px 14px;font:600 16px/1.3 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;list-style-position:inside}
-.sec{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px}
-.row{display:grid;grid-template-columns:9em minmax(0,1fr) 3.8em;gap:8px;align-items:center}
-.row label,.lab{font-size:14px;color:var(--mute)}
-.row output{font-variant-numeric:tabular-nums;text-align:right;font-size:14px;white-space:nowrap}
-.row2{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px;align-items:center}
-h3{font-size:14px;margin:6px 0 0;font-weight:600}
-input[type=range]{width:100%;accent-color:var(--acc);height:28px}
-input[type=text],input[type=number],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:100%}
-textarea{font:13px/1.45 ui-monospace,Menlo,monospace;min-height:150px;resize:vertical;white-space:pre;overflow:auto}
-input[type=color]{width:38px;height:32px;border:1px solid var(--line);border-radius:4px;padding:1px;background:var(--panel)}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;overflow:hidden;
+  display:grid;grid-template-columns:72px 344px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) 32px;grid-template-areas:"top top top" "rail panel stage" "status status status"}
+button,.btn{font:inherit;font-weight:550;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button:hover,.btn:hover{background:var(--soft)}
+button:disabled{opacity:.4;cursor:default;background:var(--panel)}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onAcc);font-weight:600}
+button.pri:hover{filter:brightness(.92);background:var(--acc)}
+button.ghost{border-color:transparent;background:transparent}
+button.ghost:hover{background:var(--soft)}
+button.ico{width:34px;padding:0}
+button.sm{min-height:28px;padding:0 8px;font-size:12px}
+button.sm.ico{width:28px;padding:0}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button,.btn{font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1px solid var(--acc);color:var(--acc);background:transparent;border-radius:4px;padding:0 14px;min-height:38px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-button:hover,.btn:hover{background:color-mix(in srgb,var(--acc) 10%,transparent)}
-button:disabled{opacity:.4;cursor:default}
-button.pri{background:var(--hot);border-color:var(--hot);color:#fff}
-button.pri:hover{background:#9e0e19}
-.plate button{border-color:#0b4f8a;color:#0b4f8a}
-.plate button.pri{color:#fff;border-color:#c1121f}
-.plate select{background:#fff;color:#10131a;border-color:#ccd}
-button.ico{min-height:32px;padding:0 9px}
+input[type=range]{width:100%;accent-color:var(--acc);height:24px;margin:0}
+input[type=text],input[type=number],select,textarea{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 8px;width:100%;min-height:32px}
+textarea{font:12px/1.45 ui-monospace,Menlo,monospace;min-height:150px;resize:vertical;white-space:pre;overflow:auto}
+input[type=color]{width:30px;height:30px;border:1px solid var(--line);border-radius:7px;padding:2px;background:var(--panel);cursor:pointer}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc);margin:0}
+
+/* top bar */
+.top{grid-area:top;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px;white-space:nowrap}
+.chip{padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow{flex:1}
+.menuWrap{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px;display:flex;flex-direction:column;z-index:30}
+.menu[hidden]{display:none}
+.menu button{justify-content:flex-start;border:0;background:none;width:100%;font-weight:500}
+.menu button:hover{background:var(--soft)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+
+/* rail and panel */
+.rail{grid-area:rail;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;overflow:auto}
+.rail button{flex-direction:column;gap:3px;width:64px;min-height:54px;padding:4px 0;border:0;background:none;font-size:11px;font-weight:500;color:var(--mute);border-radius:10px}
+.rail button svg{width:30px;height:26px;padding:4px 6px;border-radius:7px;box-sizing:border-box}
+.rail button[aria-selected=true]{color:var(--acc);font-weight:650}
+.rail button[aria-selected=true] svg{background:var(--accTint)}
+.rail button:hover svg{background:var(--soft)}
+.rail button[aria-selected=true]:hover svg{background:var(--accTint)}
+.panel{grid-area:panel;background:var(--panel);border-right:1px solid var(--line);overflow:auto;overscroll-behavior:contain}
+.pane{padding:18px 18px 28px;display:flex;flex-direction:column;gap:14px}
+.pane[hidden]{display:none}
+.pane>h2{margin:0;font-size:16px;font-weight:650}
+.pane>h2+p{margin:-10px 0 0;color:var(--mute)}
+.pane h3{font-size:12px;font-weight:650;margin:8px 0 -4px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.sec{display:flex;flex-direction:column;gap:10px}
+.row{display:grid;grid-template-columns:8.6em minmax(0,1fr) 3.6em;gap:8px;align-items:center}
+.row label,.lab{color:var(--mute)}
+.row output{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.row2{display:grid;grid-template-columns:8.6em minmax(0,1fr);gap:8px;align-items:center}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{font-size:12px;color:var(--mute);margin:0}
+.hint code,.pane code{font-size:11px;background:var(--soft);padding:0 3px;border-radius:3px}
+.chk{display:flex;gap:8px;align-items:center}
+.chks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;color:var(--mute);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.status{margin:0}
+.status.err{color:var(--err)}
 table{border-collapse:collapse;width:100%}
-td,th{padding:3px 4px;vertical-align:middle;text-align:left}
-th{font-size:13px;font-weight:600;color:var(--mute)}
-td input[type=number]{width:4.6em;padding:4px 6px}
+td,th{padding:3px 3px;vertical-align:middle;text-align:left}
+th{font-size:11px;font-weight:600;color:var(--mute)}
+td input[type=number]{width:4.2em;padding:4px 6px}
 td input[type=text]{padding:4px 6px}
-td select{width:auto;min-width:6.6em;padding:4px 6px}
+td select{width:auto;min-width:6.2em;padding:4px 6px}
 td.c{text-align:center}
+td button.ico{width:26px;min-height:26px;font-size:12px}
 .cid{font-weight:600;white-space:nowrap}
-.cdesc{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
-.hint{font-size:13px;color:var(--mute);margin:0}
-.hint code{font-size:12px}
-.chk{display:flex;gap:8px;align-items:center;font-size:14px}
-.chk input,td input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
-.chks{display:flex;flex-wrap:wrap;gap:4px 16px}
-.drop{border:1.5px dashed var(--line);border-radius:6px;padding:14px;text-align:center;color:var(--mute);font-size:14px}
-.status{font-size:14px;margin:0}
-.status.err{color:#c1121f}
-#dropAll{position:fixed;inset:0;background:color-mix(in srgb,#0b4f8a 18%,transparent);border:3px dashed #0b4f8a;display:none;align-items:center;justify-content:center;font:600 22px/1.2 system-ui,sans-serif;color:#0b4f8a;z-index:10;pointer-events:none}
-#dropAll.on{display:flex}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#10131a;color:#fff;padding:8px 14px;border-radius:4px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11}
-#toast.on{opacity:1}
+.cdesc{font-size:11px;color:var(--mute);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mols{border:1px solid var(--line);border-radius:10px;padding:4px 6px}
+.credit{font-size:12px;color:var(--mute);margin:8px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.credit a,.statusbar a{color:var(--acc)}
+
+/* stage */
+.stage{grid-area:stage;position:relative;display:flex;flex-direction:column;min-height:0}
+#msg{margin:16px 24px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
+#msg:empty{display:none}
+.fit{flex:1;min-height:0;container-type:size;display:grid;place-items:center;margin:24px 24px 60px}
+.paper{width:min(100cqw,calc(100cqh * var(--ar,1)),880px);aspect-ratio:var(--ar,1);background:#fff;border-radius:4px;box-shadow:var(--shadow)}
+.paper.tr{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
+#fig{width:100%;height:100%;display:block;color:#16191d}
+.stage.print .fit{container-type:normal;overflow:auto;place-items:start center;margin:16px 16px 60px;padding:8px}
+.stage.print .paper{width:calc(var(--wmm,89) * 1mm);flex:none}
+.tools{position:absolute;bottom:14px;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tools.r{right:16px}.tools.l{left:16px}
+.tools button{min-height:28px;border:0;background:none;font-weight:500;padding:0 10px;border-radius:7px}
+.tools button[aria-pressed=true]{background:var(--soft);font-weight:650}
 #fig .rib{transition:fill-opacity .12s}
 #fig.dim .rib{fill-opacity:.05 !important;stroke-opacity:.1}
 #fig.dim .rib.hi{fill-opacity:.9 !important;stroke-opacity:1}
-#fig [data-i]{cursor:pointer}
-footer{padding:8px max(3vw,16px) 28px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
-footer p{margin:12px 0 0;max-width:90ch}
-footer a{color:var(--acc)}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.plate{position:static}#fig{max-height:none}}
+#fig [data-i],#fig [data-title]{cursor:pointer}
+
+/* status bar */
+.statusbar{grid-area:status;display:flex;align-items:center;gap:18px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden}
+.statusbar span{overflow:hidden;text-overflow:ellipsis}
+
+/* start screen */
+#start{grid-row:2;grid-column:1/4;z-index:20;background:var(--bg);overflow:auto}
+#start[hidden]{display:none}
+.startIn{max-width:1040px;margin:0 auto;padding:44px 24px 32px;display:flex;flex-direction:column;gap:32px}
+.startIn h1{margin:0;font-size:32px;line-height:1.15;letter-spacing:-.01em}
+.startIn .lead{margin:8px 0 0;color:var(--mute);font-size:15px;max-width:62ch}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.way{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.way.dz{border:2px dashed color-mix(in srgb,var(--mute) 45%,transparent)}
+.way h2{margin:0;font-size:15px}
+.way p{margin:0;color:var(--mute)}
+.way .bar{margin-top:auto;width:100%}
+.way svg.i{width:26px;height:26px;color:var(--acc);stroke-width:1.8}
+.exHead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.exHead h2{margin:0;font-size:15px}
+.exGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.exCard{justify-content:flex-start;text-align:left;gap:12px;padding:12px 14px;border-radius:12px;min-height:68px;white-space:normal}
+.exCard svg{width:40px;height:40px;flex:none}
+.exCard b{display:block;font-weight:600}
+.exCard small{display:block;color:var(--mute);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.exCard span span{color:var(--mute);font-weight:400;font-size:12px}
+.startFoot{color:var(--mute);font-size:12px;display:flex;gap:6px 16px;flex-wrap:wrap}
+.startFoot a{color:var(--acc)}
+
+/* sector editor */
+#pop{position:fixed;z-index:40;width:272px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.18);padding:12px 14px 14px;display:flex;flex-direction:column;gap:11px}
+#pop[hidden]{display:none}
+#pop .ph{display:flex;align-items:center;gap:8px}
+#pop .ph b{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pop .sw{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#pop .sw button{width:24px;min-height:24px;height:24px;padding:0;border-radius:6px;border:0}
+#pop .sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+#pop .pr{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pop .pr>span:first-child,#pop label.l{font-size:12px;color:var(--mute)}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:7px}
+.step button{border:0;min-height:28px;width:28px;padding:0;background:none}
+.step input{width:3.4em;border:0;text-align:center;min-height:28px;padding:0;background:none}
+#pop .acts{display:flex;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+#pop .acts button{flex:1}
+
+#dropAll{position:fixed;inset:0;background:color-mix(in srgb,#2f5bd3 16%,transparent);border:3px dashed #2f5bd3;display:none;align-items:center;justify-content:center;font:600 22px/1.2 system-ui,sans-serif;color:#2f5bd3;z-index:50;pointer-events:none}
+#dropAll.on{display:flex}
+#toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:#16191d;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
+#toast.on{opacity:1}
+
+@media(max-width:900px){
+  body{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"top" "stage" "rail" "panel" "status"}
+  .top{flex-wrap:wrap;padding:8px 12px;min-height:56px}
+  .top .chip{display:none}
+  .rail{flex-direction:row;justify-content:flex-start;overflow-x:auto;border-right:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 6px;position:sticky;top:0;z-index:5}
+  .rail button{flex:none}
+  .panel{border-right:0;overflow:visible}
+  .fit{flex:none;height:min(94vw,72vh);margin:12px 12px 52px}
+  .statusbar{flex-wrap:wrap;white-space:normal;padding:8px 14px;gap:4px 14px}
+  #start{grid-row:2/6;grid-column:1}
+  .ways,.exGrid{grid-template-columns:minmax(0,1fr)}
+  .startIn{padding:28px 16px}
+  .startIn h1{font-size:26px}
+}
 @media(prefers-reduced-motion:reduce){#fig .rib,#toast{transition:none}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Chord interaction map</h1>
-  <p>Binder sectors take any width you like, independent of the residue width. Drop a PDB/mmCIF file or paste a contact table, adjust, export SVG or PNG. Everything runs in your browser: your data is never uploaded.</p>
-</header>
-<main class="app">
-  <section class="plate" id="plate">
-    <svg id="fig" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chord interaction map"></svg>
-    <div id="msg"></div>
-    <div class="bar">
-      <button class="ico" id="bUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
-      <button class="ico" id="bRedo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo">↷</button>
-      <button class="pri" id="bSvg">Download SVG</button>
-      <button id="bPng">Download PNG</button>
-      <button id="bCopy">Copy SVG</button>
+<header class="top">
+  <div class="brand"><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="13 3"/><path d="M-6 -4.5Q0 0 4.5 7" fill="none" stroke="#2f5bd3" stroke-width="2.4" stroke-linecap="round"/></svg>Chord interaction map</div>
+  <span class="chip" id="srcChip"></span>
+  <span class="grow"></span>
+  <button class="ico ghost" id="bUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button class="ico ghost" id="bRedo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  <button id="bStart">New</button>
+  <div class="menuWrap">
+    <button class="pri" id="bExport" aria-haspopup="menu" aria-expanded="false" aria-controls="expMenu">Export <svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="menu" id="expMenu" role="menu" hidden>
+      <button role="menuitem" id="bSvg">Download SVG</button>
+      <button role="menuitem" id="bPng">Download PNG</button>
+      <button role="menuitem" id="bCopy">Copy SVG</button>
+      <hr>
+      <button role="menuitem" data-proxy="bCsv">Contact table (CSV)</button>
+      <button role="menuitem" data-proxy="bSave">Settings (JSON)</button>
+      <hr>
+      <button role="menuitem" data-go="export">Size and resolution…</button>
     </div>
-    <p class="note" id="stats"></p>
-    <p class="note" id="printNote"></p>
+  </div>
+</header>
+
+<nav class="rail" role="tablist" aria-label="Settings panels" aria-orientation="vertical">
+  <button role="tab" data-p="data" aria-controls="p-data"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Data</button>
+  <button role="tab" data-p="mols" aria-controls="p-mols"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V12l6 6"/></svg>Molecules</button>
+  <button role="tab" data-p="res" aria-controls="p-res"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg>Residues</button>
+  <button role="tab" data-p="layout" aria-controls="p-layout"><svg class="i" viewBox="0 0 24 24"><path d="M5.6 18.4A9 9 0 1 1 18.4 18.4"/><path d="M12 12 8 7"/></svg>Layout</button>
+  <button role="tab" data-p="rib" aria-controls="p-rib"><svg class="i" viewBox="0 0 24 24"><path d="M4 6c6 0 10 12 16 12M4 18c6 0 10-12 16-12"/></svg>Ribbons</button>
+  <button role="tab" data-p="lab" aria-controls="p-lab"><svg class="i" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>Labels</button>
+  <button role="tab" data-p="export" aria-controls="p-export"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Export</button>
+</nav>
+
+<aside class="panel" aria-label="Settings">
+  <section class="pane" id="p-data" role="tabpanel" hidden>
+    <h2>Data</h2>
+    <p>Read contacts from a structure, or edit the contact table directly.</p>
+    <h3>Structure</h3>
+    <div class="sec" id="secStruct">
+      <div class="drop">Drop a .pdb or .cif file anywhere (.gz is fine)
+        <label class="btn" for="stFile">Choose file…</label>
+        <input type="file" id="stFile" accept=".pdb,.ent,.cif,.mmcif,.gz" hidden></div>
+      <div class="bar" style="flex-wrap:nowrap">
+        <input type="text" id="pdbId" placeholder="PDB code, e.g. 6YAX" maxlength="4" aria-label="PDB code" spellcheck="false">
+        <button id="bFetch">Fetch</button>
+      </div>
+      <select id="pdbExSel" aria-label="Load an example structure from the PDB"></select>
+      <p class="status" id="stStatus"></p>
+      <div id="stPanel" class="sec" hidden>
+        <table>
+          <thead><tr><th>Chain</th><th>Role</th><th>Name (same name merges)</th></tr></thead>
+          <tbody id="chainTable"></tbody>
+        </table>
+        <p class="hint">Ligands get their own rows (chain·code). If the file holds several copies of the complex, one is kept; copies binding the same partner (homodimers, both DNA strands) are kept together.</p>
+        <div class="row"><label for="cutoff">Distance cutoff</label><input type="range" id="cutoff" min="3" max="6" step="0.1" value="4"><output id="o-cutoff">4.0 Å</output></div>
+        <div class="chks">
+          <label class="chk"><input type="checkbox" id="optHet" checked> Glycans</label>
+          <label class="chk"><input type="checkbox" id="optWater"> Waters</label>
+          <label class="chk"><input type="checkbox" id="optAdd"> Additives (PEG, ions…)</label>
+        </div>
+        <div class="bar"><button class="pri" id="bContacts">Find contacts</button></div>
+        <p class="hint">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from distances and atom types: salt bridge (Lys/Arg to Asp/Glu or phosphate, ≤ 4 Å), H-bond (N/O ≤ 3.5 Å), hydrophobic (side-chain carbons), other. Check key interactions with PISA, PLIP or similar.</p>
+      </div>
+    </div>
+    <h3>Contact table</h3>
+    <div class="sec">
+      <p class="hint">One contact per row: <code>binder</code>, <code>residue</code>, and optionally <code>target</code>, <code>binder_residue</code>, <code>weight</code>, <code>type</code>. A matrix (binders across, residues down) also works.</p>
+      <textarea id="data" spellcheck="false" aria-label="Contact table"></textarea>
+      <div class="bar">
+        <label class="btn" for="file">Load table…</label>
+        <input type="file" id="file" accept=".csv,.tsv,.txt,.dat" hidden>
+        <button id="bCsv">Export CSV</button>
+        <select id="exSel" style="width:auto" aria-label="Load a synthetic example"><option value="">Synthetic example…</option><option value="1">Three binders, one target</option><option value="2">Two targets, binder residues</option></select>
+      </div>
+    </div>
   </section>
 
-  <aside class="side">
-    <details open id="secStruct">
-      <summary>Structure</summary>
-      <div class="sec">
-        <div class="drop">Drop a <b>.pdb</b> or <b>.cif</b> file anywhere on the page (.gz is fine), or
-          <label class="btn" for="stFile" style="display:inline-flex;margin-left:4px">Choose file…</label>
-          <input type="file" id="stFile" accept=".pdb,.ent,.cif,.mmcif,.gz" hidden></div>
-        <div class="bar">
-          <input type="text" id="pdbId" placeholder="PDB code, e.g. 6YAX" maxlength="4" style="width:12em" aria-label="PDB code" spellcheck="false">
-          <button id="bFetch">Fetch from RCSB</button>
-        </div>
-        <select id="pdbExSel" style="margin-top:6px" aria-label="Load an example structure from the PDB"></select>
-        <p class="status" id="stStatus"></p>
-        <div id="stPanel" hidden>
-          <table>
-            <thead><tr><th>Chain</th><th>Role</th><th>Name (same name merges chains)</th></tr></thead>
-            <tbody id="chainTable"></tbody>
-          </table>
-          <p class="hint" style="margin-top:8px">Small-molecule ligands get their own rows (chain·code) so they can be binders. If the file holds several copies of the complex, one copy is kept and the rest are set to ignore; copies that bind the same partner (homodimers, both DNA strands) are kept.</p>
-          <div class="row" style="margin-top:10px"><label for="cutoff">Distance cutoff</label><input type="range" id="cutoff" min="3" max="6" step="0.1" value="4"><output id="o-cutoff">4.0 Å</output></div>
-          <div class="chks">
-            <label class="chk"><input type="checkbox" id="optHet" checked> Glycans</label>
-            <label class="chk"><input type="checkbox" id="optWater"> Waters</label>
-            <label class="chk"><input type="checkbox" id="optAdd"> Additives (PEG, glycerol, ions…)</label>
-          </div>
-          <div class="bar" style="margin-top:10px"><button class="pri" id="bContacts">Find contacts</button></div>
-          <p class="hint" style="margin-top:8px">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from distances and atom types only: salt bridge (Lys/Arg to Asp/Glu ≤ 4 Å), H-bond (N/O pairs ≤ 3.5 Å), hydrophobic (side-chain carbons), other. Check key interactions with PISA, PLIP or similar.</p>
-        </div>
-      </div>
-    </details>
+  <section class="pane" id="p-mols" role="tabpanel" hidden>
+    <h2>Molecules</h2>
+    <p>Colour, label and width of each sector. Tip: click a sector in the figure to edit it there.</p>
+    <div class="row"><label for="c-binderWidth">Default width</label><input type="range" id="c-binderWidth" min="0.5" max="30" step="0.5"><output id="o-binderWidth"></output></div>
+    <p class="hint">In residue units (1 = one residue), for molecules drawn as one sector. Tick <b>Res.</b> to draw a molecule as its residues instead.</p>
+    <h3>Top side</h3>
+    <div class="mols"><table><thead><tr><th></th><th>Label</th><th class="c">Res.</th><th>Width</th><th></th></tr></thead><tbody id="entTop"></tbody></table></div>
+    <h3>Bottom side</h3>
+    <div class="mols"><table><thead><tr><th></th><th>Label</th><th class="c">Res.</th><th>Width</th><th></th></tr></thead><tbody id="entBot"></tbody></table></div>
+    <div class="row2"><span class="lab">Top colours</span>
+      <select id="palette"><option value="">Apply a palette…</option><option value="default">Default</option><option value="okabe">Okabe–Ito (colour-blind safe)</option><option value="tol">Tol bright (colour-blind safe)</option><option value="greys">Greys</option></select></div>
+    <p class="hint">Labels accept <code>&lt;i&gt;</code>, <code>&lt;b&gt;</code>, <code>&lt;sub&gt;</code>, <code>&lt;sup&gt;</code>, e.g. <code>&lt;i&gt;h&lt;/i&gt;FcγRIIB</code>.</p>
+  </section>
 
-    <details>
-      <summary>Contact table</summary>
-      <div class="sec">
-        <p class="hint">One contact per row. Columns: <code>binder</code>, <code>residue</code> (target residue), and optionally <code>target</code> (target protein, for several targets), <code>binder_residue</code> (to show binder residues), <code>weight</code>/<code>contacts</code>, <code>type</code>. A matrix (binders across, residues down) also works.</p>
-        <textarea id="data" spellcheck="false" aria-label="Contact table"></textarea>
-        <div class="bar">
-          <label class="btn" for="file">Load table…</label>
-          <input type="file" id="file" accept=".csv,.tsv,.txt,.dat" hidden>
-          <button id="bCsv">Export CSV</button>
-          <select id="exSel" style="width:auto" aria-label="Load an example"><option value="">Load an example…</option><option value="1">Three binders, one target</option><option value="2">Two targets, binder residues</option></select>
-        </div>
-        <p class="hint">The example data are synthetic, for demonstration only.</p>
-      </div>
-    </details>
+  <section class="pane" id="p-res" role="tabpanel" hidden>
+    <h2>Residues</h2>
+    <p>Shade the residue track by domain, CDR or chain, and mark shared residues.</p>
+    <div class="sec" id="resSec">
+      <p class="hint">One group per line: <code>name | start-end | colour | molecule</code>. Molecule is optional. A chain prefix such as <code>H:95-102</code> limits a range to one chain.</p>
+      <textarea id="groups" spellcheck="false" aria-label="Residue groups" style="min-height:110px"></textarea>
+      <label class="chk"><input type="checkbox" id="c-chainPrefix"> Show chain prefix in labels (e.g. H:Y100)</label>
+      <h3>Shared residues</h3>
+      <div class="row2"><span class="lab">Mark with</span><select id="c-overlap"><option value="none">Not marked</option><option value="dot">Dot</option><option value="bold">Bold label</option><option value="both">Dot and bold label</option></select></div>
+      <div class="row"><label for="c-overlapColor">Mark colour</label><input type="color" id="c-overlapColor"><span></span></div>
+      <p class="hint">Residues contacted by more than one molecule on the other side, e.g. overlapping epitopes of competing antibodies.</p>
+    </div>
+  </section>
 
-    <details open>
-      <summary>Binders and targets</summary>
-      <div class="sec">
-        <div class="row"><label for="c-binderWidth">Default sector width</label><input type="range" id="c-binderWidth" min="0.5" max="30" step="0.5"><output id="o-binderWidth"></output></div>
-        <p class="hint">Width is in residue units (1 = one residue) for molecules drawn as a single sector. Tick <b>Residues</b> to split a molecule into its residues instead (needs residue columns).</p>
-        <h3>Top side</h3>
-        <table><thead><tr><th></th><th>Label</th><th class="c">Residues</th><th>Width</th><th></th></tr></thead><tbody id="entTop"></tbody></table>
-        <h3>Bottom side</h3>
-        <table><thead><tr><th></th><th>Label</th><th class="c">Residues</th><th>Width</th><th></th></tr></thead><tbody id="entBot"></tbody></table>
-        <div class="row2"><span class="lab">Top colours</span>
-          <select id="palette"><option value="">Apply a palette…</option><option value="default">Default</option><option value="okabe">Okabe–Ito (colour-blind safe)</option><option value="tol">Tol bright (colour-blind safe)</option><option value="greys">Greys</option></select></div>
-        <p class="hint">Labels accept <code>&lt;i&gt;</code>, <code>&lt;b&gt;</code>, <code>&lt;sub&gt;</code>, <code>&lt;sup&gt;</code>, e.g. <code>&lt;i&gt;h&lt;/i&gt;FcγRIIB</code>.</p>
-      </div>
-    </details>
+  <section class="pane" id="p-layout" role="tabpanel" hidden>
+    <h2>Layout</h2>
+    <p>Order, spacing and size of the circle.</p>
+    <div class="sec" id="layoutSec">
+      <div class="row2"><span class="lab">Top order</span><select id="c-topDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
+      <div class="row2"><span class="lab">Bottom order</span><select id="c-botDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
+    </div>
+  </section>
 
-    <details>
-      <summary>Layout</summary>
-      <div class="sec" id="layoutSec">
-        <div class="row2"><span class="lab">Top order</span><select id="c-topDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
-        <div class="row2"><span class="lab">Bottom order</span><select id="c-botDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div>
-      </div>
-    </details>
+  <section class="pane" id="p-rib" role="tabpanel" hidden>
+    <h2>Ribbons</h2>
+    <p>Colour, width and filters for the contacts.</p>
+    <div class="sec" id="ribSec">
+      <div class="row2"><span class="lab">Colour by</span>
+        <select id="c-colorBy"><option value="binder">Top molecule</option><option value="target">Bottom molecule</option><option value="group">Bottom residue group</option><option value="type">Interaction type</option><option value="single">Single colour</option></select></div>
+      <div class="row2"><span class="lab">Width</span>
+        <select id="c-weightMode"><option value="equal">Equal share per residue</option><option value="weight">Proportional to weight</option></select></div>
+      <div class="row"><label for="c-single">Single colour</label><input type="color" id="c-single"><span></span></div>
+      <div class="row2"><span class="lab">Type colours</span><input type="text" id="c-typeColors" spellcheck="false" aria-label="Type colours"></div>
+      <p class="hint">Comma-separated, in the order salt bridge, H-bond, hydrophobic, other, then any other types.</p>
+      <h3>Filters</h3>
+      <div class="row"><label for="c-minW">Hide weight below</label><input type="range" id="c-minW" min="0" max="10" step="1"><output id="o-minW"></output></div>
+      <div class="chks" id="typeFilters"></div>
+    </div>
+  </section>
 
-    <details>
-      <summary>Residues and groups</summary>
-      <div class="sec" id="resSec">
-        <p class="hint">Groups colour the residue track (domains, CDRs, chains). One per line: <code>name | start-end | colour | molecule</code>. Molecule is optional (blank = all). A chain prefix such as <code>H:95-102</code> limits a range to one chain.</p>
-        <textarea id="groups" spellcheck="false" aria-label="Residue groups" style="min-height:90px"></textarea>
-        <label class="chk"><input type="checkbox" id="c-chainPrefix"> Show chain prefix in labels (e.g. H:Y100)</label>
-        <div class="row2"><span class="lab">Shared residues</span><select id="c-overlap"><option value="none">Not marked</option><option value="dot">Dot</option><option value="bold">Bold label</option><option value="both">Dot and bold label</option></select></div>
-        <div class="row"><label for="c-overlapColor">Mark colour</label><input type="color" id="c-overlapColor"><span></span></div>
-        <p class="hint">Shared residues are contacted by more than one molecule on the other side, e.g. overlapping epitopes of competing antibodies.</p>
-      </div>
-    </details>
+  <section class="pane" id="p-lab" role="tabpanel" hidden>
+    <h2>Labels</h2>
+    <p>Titles, fonts and text sizes. Click a title in the figure to edit it here.</p>
+    <div class="sec" id="labSec">
+      <div class="row2"><label class="lab" for="c-topTitle">Top title</label><input type="text" id="c-topTitle" spellcheck="false"></div>
+      <div class="row2"><label class="lab" for="c-botTitle">Bottom title</label><input type="text" id="c-botTitle" spellcheck="false"></div>
+      <label class="chk"><input type="checkbox" id="c-showNames"> Name molecules drawn as residues</label>
+      <div class="row2"><span class="lab">Font</span>
+        <select id="c-font"><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica Neue</option><option value="Verdana, Geneva, sans-serif">Verdana</option><option value="'Times New Roman', Times, serif">Times</option></select></div>
+      <div class="row"><label for="c-labelColor">Label colour</label><input type="color" id="c-labelColor"><span></span></div>
+      <div class="row"><label for="c-titleColor">Title colour</label><input type="color" id="c-titleColor"><span></span></div>
+      <h3>Sizes</h3>
+    </div>
+  </section>
 
-    <details open>
-      <summary>Ribbons</summary>
-      <div class="sec" id="ribSec">
-        <div class="row2"><span class="lab">Colour by</span>
-          <select id="c-colorBy"><option value="binder">Top molecule</option><option value="target">Bottom molecule</option><option value="group">Bottom residue group</option><option value="type">Interaction type</option><option value="single">Single colour</option></select></div>
-        <div class="row2"><span class="lab">Ribbon width</span>
-          <select id="c-weightMode"><option value="equal">Equal share per residue</option><option value="weight">Proportional to weight</option></select></div>
-        <div class="row"><label for="c-single">Single colour</label><input type="color" id="c-single"><span></span></div>
-        <div class="row2"><span class="lab">Type colours</span><input type="text" id="c-typeColors" spellcheck="false" aria-label="Type colours"></div>
-        <p class="hint">Type colours, in order of first appearance: comma-separated hex values.</p>
-        <h3>Filters</h3>
-        <div class="row"><label for="c-minW">Hide weight below</label><input type="range" id="c-minW" min="0" max="10" step="1"><output id="o-minW"></output></div>
-        <div class="chks" id="typeFilters"></div>
+  <section class="pane" id="p-export" role="tabpanel" hidden>
+    <h2>Export</h2>
+    <p>Size the figure for print, then download.</p>
+    <div class="sec" id="expSec">
+      <div class="row"><label for="c-widthMM">Printed width</label><input type="range" id="c-widthMM" min="40" max="190" step="1"><output id="o-widthMM"></output></div>
+      <p class="hint">89 mm is a typical single column, 183 mm a full page. The status bar gives the printed font sizes; <b>Print size</b> under the figure shows it at that size.</p>
+      <div class="row2"><span class="lab">PNG resolution</span><select id="c-dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi</option></select></div>
+      <label class="chk"><input type="checkbox" id="c-transparent"> Transparent background</label>
+      <div class="bar"><button class="pri" data-proxy="bSvg">Download SVG</button><button data-proxy="bPng">Download PNG</button><button data-proxy="bCopy">Copy SVG</button></div>
+      <h3>Settings</h3>
+      <div class="bar">
+        <button id="bSave">Save settings</button>
+        <label class="btn" for="setFile">Load settings…</label>
+        <input type="file" id="setFile" accept=".json,.svg" hidden>
+        <button id="bReset">Reset all</button>
       </div>
-    </details>
+      <p class="hint">Exported SVGs carry their settings: drop one back on the page to edit it again. Settings are also kept in this browser between visits.</p>
+      <p class="credit">Made by Hayden Fisher (ESRF, The European Synchrotron). Free to use under the <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT licence</a>. If a figure made here appears in your work, please cite: Fisher, H. (2026). <i>Chord interaction map</i> [software]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24858295" target="_blank" rel="noopener">doi:10.5281/zenodo.24858295</a></p>
+    </div>
+  </section>
+</aside>
 
-    <details>
-      <summary>Labels and titles</summary>
-      <div class="sec" id="labSec">
-        <div class="row2"><span class="lab">Top title</span><input type="text" id="c-topTitle" spellcheck="false"></div>
-        <div class="row2"><span class="lab">Bottom title</span><input type="text" id="c-botTitle" spellcheck="false"></div>
-        <label class="chk"><input type="checkbox" id="c-showNames"> Name molecules shown as residues</label>
-        <div class="row2"><span class="lab">Font</span>
-          <select id="c-font"><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica Neue</option><option value="Verdana, Geneva, sans-serif">Verdana</option><option value="'Times New Roman', Times, serif">Times</option></select></div>
-        <div class="row"><label for="c-labelColor">Label colour</label><input type="color" id="c-labelColor"><span></span></div>
-        <div class="row"><label for="c-titleColor">Title colour</label><input type="color" id="c-titleColor"><span></span></div>
-      </div>
-    </details>
-
-    <details>
-      <summary>Export and settings</summary>
-      <div class="sec" id="expSec">
-        <div class="row"><label for="c-widthMM">Printed width</label><input type="range" id="c-widthMM" min="40" max="190" step="1"><output id="o-widthMM"></output></div>
-        <div class="row2"><span class="lab">PNG resolution</span><select id="c-dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi</option></select></div>
-        <p class="hint">89 mm is a typical single column, 183 mm a full page width. Exports are sized to this width; the note under the figure gives the printed font sizes.</p>
-        <label class="chk"><input type="checkbox" id="c-transparent"> Transparent background</label>
-        <div class="bar">
-          <button id="bSave">Save settings</button>
-          <label class="btn" for="setFile">Load settings…</label>
-          <input type="file" id="setFile" accept=".json,.svg" hidden>
-          <button id="bReset">Reset all</button>
-        </div>
-        <p class="hint">Exported SVGs carry their settings: drop one back on the page to edit it again. Settings are also kept in this browser between visits.</p>
-      </div>
-    </details>
-  </aside>
+<main class="stage" id="stage">
+  <div id="msg" role="alert"></div>
+  <div class="fit"><div class="paper" id="plate"><svg id="fig" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chord interaction map"></svg></div></div>
+  <div class="tools l"><button id="bSizeChip" title="Printed width (Export panel)"></button></div>
+  <div class="tools r" role="group" aria-label="Zoom">
+    <button id="zFit" aria-pressed="true">Fit</button>
+    <button id="zPrint" aria-pressed="false" title="Show the figure at its printed width">Print size</button>
+  </div>
 </main>
-<footer>
-  <p>Made by Hayden Fisher (ESRF, The European Synchrotron). Free to use and modify under the <a href="https://opensource.org/license/mit">MIT licence</a>.
-  If a figure made here appears in your work, please cite: Fisher, H. (2026). <i>Chord interaction map</i> [software]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24858295" target="_blank" rel="noopener">doi:10.5281/zenodo.24858295</a></p>
+
+<footer class="statusbar">
+  <span id="stats"></span>
+  <span id="printNote"></span>
+  <span class="grow"></span>
+  <span>Runs in your browser: nothing is uploaded · <a href="https://doi.org/10.5281/zenodo.24858295" target="_blank" rel="noopener">Cite</a></span>
 </footer>
+
+<section id="start" aria-label="Start" hidden>
+  <div class="startIn">
+    <div>
+      <h1>Make a chord map of who binds where</h1>
+      <p class="lead">Start from a structure or a contact table. Binder sectors can be any width, and everything stays in your browser.</p>
+    </div>
+    <div class="ways">
+      <div class="way dz">
+        <svg class="i" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <h2>Drop a structure</h2>
+        <p>PDB or mmCIF, gzipped is fine. Chains, ligands, DNA and RNA are recognised.</p>
+        <div class="bar"><label class="btn" for="stFile">Choose file…</label></div>
+      </div>
+      <div class="way">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <h2>Fetch from the PDB</h2>
+        <p>Type a four-character code and the contacts are found for you.</p>
+        <form class="bar" id="startFetch" style="flex-wrap:nowrap">
+          <input type="text" id="startPdb" placeholder="e.g. 6YAX" maxlength="4" aria-label="PDB code" spellcheck="false">
+          <button class="pri" type="submit">Fetch</button>
+        </form>
+      </div>
+      <div class="way">
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 10h16M4 14.5h16M10 5v14"/></svg>
+        <h2>Paste a contact table</h2>
+        <p>CSV or tab-separated: binder, residue, and optional target, weight and type.</p>
+        <div class="bar"><button id="startTable">Open the table</button></div>
+      </div>
+    </div>
+    <section>
+      <div class="exHead"><h2>Or start from an example</h2><span class="hint">PDB examples fetch the structure from RCSB and open with a ready-made figure</span></div>
+      <div class="exGrid" id="exGrid"></div>
+    </section>
+    <div class="bar" id="startBack" hidden><button id="startClose">Back to my figure</button></div>
+    <div class="startFoot"><span>Made by Hayden Fisher (ESRF)</span><a href="https://github.com/haydenfisher/chord-interaction-map" target="_blank" rel="noopener">Source and documentation</a><span>MIT licence</span><a href="https://doi.org/10.5281/zenodo.24858295" target="_blank" rel="noopener">Cite: doi:10.5281/zenodo.24858295</a></div>
+  </div>
+</section>
+
+<div id="pop" role="dialog" aria-labelledby="popName" hidden>
+  <div class="ph"><span id="popDot" style="width:12px;height:12px;border-radius:50%"></span><b id="popName"></b><span class="hint" id="popSide"></span><button class="ico ghost sm" id="popX" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div style="display:flex;flex-direction:column;gap:5px"><label class="l" for="popLabel">Label</label><input type="text" id="popLabel" spellcheck="false"></div>
+  <div style="display:flex;flex-direction:column;gap:5px"><span class="l hint">Colour</span><div class="sw" id="popSw"></div></div>
+  <div class="pr" id="popWRow"><span>Width</span><span class="step"><button id="popWm" aria-label="Narrower">−</button><input type="number" id="popW" min="0.5" step="0.5" aria-label="Sector width"><button id="popWp" aria-label="Wider">+</button></span></div>
+  <label class="pr" id="popExpRow"><span>Show residues</span><input type="checkbox" id="popExp"></label>
+  <div class="acts"><button class="sm" id="popL">Move earlier</button><button class="sm" id="popR">Move later</button></div>
+</div>
+
 <div id="dropAll">Drop a structure, table, settings or SVG file</div>
 <div id="toast" role="status"></div>
 <script src="js/structure.js"></script>

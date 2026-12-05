@@ -25,7 +25,7 @@ Everything runs in your browser. Structures and contact tables are never uploade
 
 1. Drop a **PDB or mmCIF file** on the page (gzipped is fine), type a PDB code to fetch it from RCSB, or paste a contact table.
 2. Check which chains are binders and which are targets. Chains with the same name are merged, e.g. a Fab's heavy and light chains.
-3. Choose how each molecule is drawn: as one sector of adjustable width, or as its residues.
+3. Choose how each molecule is drawn: as one sector of adjustable width, or as its residues. Click any sector or label in the figure to edit it in place.
 4. Adjust the layout, colours, labels and filters.
 5. Export as **SVG** (editable in Illustrator or Inkscape) or **PNG** (300–1200 dpi), sized to the printed width you set.
 
@@ -89,12 +89,13 @@ See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 ## Features
 
 - **Sectors:** each molecule drawn as one sector of any width, or as its residues; reorder molecules on each side
+- **Edit in place:** click a sector, residue or title in the figure to change its colour, label, width or order
 - **Several targets:** each target gets its own arc and name
 - **Residue groups:** shade the residue track by domain, CDR or chain, using residue-number ranges, optionally limited to one molecule or chain
 - **Ribbons:** coloured by top molecule, bottom molecule, residue group, interaction type (with legend) or one colour; width as an equal share or proportional to weight; ends ordered so ribbons don't cross at a sector
 - **Filters:** hide ribbons below a weight, or hide interaction types
 - **Shared residues:** mark residues contacted by more than one molecule on the other side (e.g. overlapping epitopes) with a dot and/or bold label
-- **Print size:** set the printed width in mm; the page reports the printed font sizes in pt, and PNGs carry their dpi
+- **Print size:** set the printed width in mm; the status bar reports the printed font sizes in pt, a Print size view shows the figure at that width, and PNGs carry their dpi
 - **Re-editable exports:** each SVG carries its settings, so dropping it back on the page restores the figure for editing
 - **Palettes:** colour-blind-safe presets (Okabe–Ito, Tol bright)
 - **Undo and redo:** Ctrl/Cmd+Z; settings are also kept in the browser and can be saved as JSON
