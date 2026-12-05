@@ -7,8 +7,11 @@ authors:
     given-names: Hayden
     affiliation: "ESRF, The European Synchrotron"
 version: 1.0.0
+doi: 10.5281/zenodo.24858295
 date-released: 2026-12-05
 license: MIT
+repository-code: "https://github.com/haydenfisher/chord-interaction-map"
+url: "https://haydenfisher.github.io/chord-interaction-map/"
 abstract: >-
   A browser tool for chord-style interaction maps of binder–target contacts,
   with binder sectors of adjustable width, residue-level views on either side,

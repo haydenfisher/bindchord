@@ -1,5 +1,7 @@
 # Chord interaction map
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24858295.svg)](https://doi.org/10.5281/zenodo.24858295)
+
 A browser tool for making chord-style interaction maps of binder–target contacts: antibodies, Fabs, nanobodies, proteins or small-molecule ligands on one side, target proteins, DNA or RNA on the other.
 
 **[Open the tool →](https://haydenfisher.github.io/chord-interaction-map/)**
@@ -114,7 +116,9 @@ python3 -m http.server 8000
 
 If a figure made with this tool appears in your work, please cite it (see [`CITATION.cff`](CITATION.cff)):
 
-> Fisher, H. (2026). *Chord interaction map* [software].
+> Fisher, H. (2026). *Chord interaction map* [software]. Zenodo. https://doi.org/10.5281/zenodo.24858295
+
+This DOI always points to the latest version. Each release also has its own DOI, listed on the [Zenodo record](https://doi.org/10.5281/zenodo.24858295).
 
 ## Licence
 
