@@ -7,7 +7,7 @@ authors:
     given-names: Hayden
     affiliation: "ESRF, The European Synchrotron"
     orcid: "https://orcid.org/0000-0003-0093-0921"
-version: 1.0.0
+version: 1.1.0
 doi: 10.5281/zenodo.24858295
 date-released: 2026-12-05
 license: MIT
@@ -16,8 +16,10 @@ url: "https://haydenfisher.github.io/chord-interaction-map/"
 abstract: >-
   A browser tool for chord-style interaction maps of binder–target contacts,
   with binder sectors of adjustable width, residue-level views on either side,
-  several targets, and contacts read directly from PDB/mmCIF files. Runs
-  entirely client-side and exports SVG and PNG.
+  several targets, and contacts read directly from PDB/mmCIF files, with an
+  optional pLDDT filter for predicted models. Runs entirely client-side and
+  exports SVG and PNG figures, PyMOL and ChimeraX scripts, and a
+  supplementary contact table.
 keywords:
   - structural biology
   - protein interactions
