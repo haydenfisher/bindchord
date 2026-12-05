@@ -5,7 +5,12 @@
 (function () {
   'use strict';
   const AA = { ALA:'A', ARG:'R', ASN:'N', ASP:'D', CYS:'C', GLN:'Q', GLU:'E', GLY:'G', HIS:'H', ILE:'I', LEU:'L', LYS:'K', MET:'M', PHE:'F', PRO:'P', SER:'S', THR:'T', TRP:'W', TYR:'Y', VAL:'V',
-    MSE:'M', SEC:'U', PYL:'O', HSD:'H', HSE:'H', HSP:'H', HID:'H', HIE:'H', HIP:'H', CYX:'C', ASH:'D', GLH:'E', LYN:'K' };
+    MSE:'M', SEC:'U', PYL:'O', HSD:'H', HSE:'H', HSP:'H', HID:'H', HIE:'H', HIP:'H', CYX:'C', ASH:'D', GLH:'E', LYN:'K',
+    SEP:'S', TPO:'T', PTR:'Y', HYP:'P', MLY:'K', M3L:'K', ALY:'K', CSO:'C', CSD:'C', CME:'C', OCS:'C', KCX:'K', LLP:'K', PCA:'E', NLE:'L', ABA:'A' };
+  const NUC = { DA:'A', DC:'C', DG:'G', DT:'T', DU:'U', DI:'I', A:'A', C:'C', G:'G', U:'U', I:'I', PSU:'U', '5MC':'C', '5MU':'U', OMG:'G', OMC:'C', '1MA':'A', '2MG':'G', M2G:'G', '7MG':'G', H2U:'U' };
+  // glycans stay with the chain they are attached to; other non-polymer residues become ligands of their own
+  const GLYCAN = new Set('NAG NDG MAN BMA FUC FUL GAL GLA GLC BGC SIA NGA A2G XYS XYP FUC GCU IDS SGN'.split(' '));
+  const PHOS = new Set(['OP1', 'OP2', 'O1P', 'O2P', 'OP3', 'O3P']);
   const WATER = new Set(['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'TIP3', 'SOL']);
   // common crystallisation and buffer additives, excluded from contacts (glycans and real ligands are kept)
   const ADDITIVE = new Set(('GOL EDO PEG PGE PG4 1PE P6G 2PE 12P 15P PE4 PE5 PE8 P33 7PE MPD PGO PGR DMS SO4 PO4 PI ACT ACY FMT TRS EPE MES ' +
@@ -24,40 +29,49 @@
     let el = (a.el || '').toUpperCase();
     if (!el) el = (a.name.replace(/^[\d\s]+/, '')[0] || '').toUpperCase();
     if (el === 'H' || el === 'D') return;
-    const chain = a.chain || '_';
-    const key = chain + '\u0001' + a.num + '\u0001' + a.ins + '\u0001' + a.comp;
+    const comp = a.comp, aa = comp in AA, nuc = comp in NUC, water = WATER.has(comp), additive = ADDITIVE.has(comp);
+    const lig = !aa && !nuc && !water && !additive && !GLYCAN.has(comp);
+    const chain = (a.chain || '_') + (lig ? '\u00b7' + comp : '');
+    const key = chain + '\u0001' + a.num + '\u0001' + a.ins + '\u0001' + comp;
     let ri = this.rmap.get(key);
     if (ri === undefined) {
       ri = this.residues.length; this.rmap.set(key, ri);
-      const std = a.comp in AA;
-      this.residues.push({ chain, num: a.num, ins: a.ins, comp: a.comp, std, water: WATER.has(a.comp), additive: ADDITIVE.has(a.comp), het: !std });
+      this.residues.push({ chain, num: a.num, ins: a.ins, comp, std: aa || nuc, water, additive, het: !aa && !nuc });
       let c = this.chains.get(chain);
-      if (!c) { c = { id: chain, entity: a.entity || '', nres: 0, natoms: 0, seq: '' }; this.chains.set(chain, c); }
-      if (std) { c.nres++; if (c.seq.length < 12) c.seq += AA[a.comp]; if (!c.entity && a.entity) c.entity = a.entity; }
+      if (!c) { c = { id: chain, entity: lig ? '' : a.entity || '', nres: 0, natoms: 0, seq: '', naa: 0, nnuc: 0, dna: 0, lig, comp: lig ? comp : '' }; this.chains.set(chain, c); }
+      if (aa || nuc) {
+        c.nres++; if (aa) c.naa++; else { c.nnuc++; if (comp[0] === 'D') c.dna++; }
+        if (c.seq.length < 12) c.seq += aa ? AA[comp] : NUC[comp];
+        if (!c.entity && a.entity) c.entity = a.entity;
+      } else if (lig) { c.nres++; if (!c.ligEntity && a.entity) c.ligEntity = a.entity; }
     }
     this.chains.get(chain).natoms++;
     let f = 0;
     if (el === 'N' || el === 'O') f |= 1;
-    if (POS[a.comp] && POS[a.comp].includes(a.name)) f |= 2;
-    if (NEG[a.comp] && NEG[a.comp].includes(a.name)) f |= 4;
-    if (el === 'C' && !BACKBONE.has(a.name)) f |= 8;
+    if ((POS[comp] && POS[comp].includes(a.name))) f |= 2;
+    if ((NEG[comp] && NEG[comp].includes(a.name)) || (nuc && PHOS.has(a.name))) f |= 4;
+    if (el === 'C' && !BACKBONE.has(a.name) && a.name.indexOf("'") < 0 && a.name.indexOf('*') < 0) f |= 8;
     this.x.push(a.x); this.y.push(a.y); this.z.push(a.z); this.res.push(ri); this.flag.push(f);
   };
   Builder.prototype.done = function (desc, format) {
     const chains = [...this.chains.values()].filter(c => c.natoms > 0);
-    chains.forEach(c => { c.desc = (c.entity && desc[c.entity]) || desc['chain:' + c.id] || ''; });
+    chains.forEach(c => {
+      c.kind = c.lig ? 'ligand' : c.nnuc > c.naa ? (c.dna * 2 >= c.nnuc ? 'DNA' : 'RNA') : c.naa ? 'protein' : 'other';
+      c.desc = c.lig ? (desc['het:' + c.comp] || (c.ligEntity && desc[c.ligEntity]) || '') : (c.entity && desc[c.entity]) || desc['chain:' + c.id] || '';
+    });
     return { format, chains, residues: this.residues, natoms: this.x.length,
       x: Float32Array.from(this.x), y: Float32Array.from(this.y), z: Float32Array.from(this.z),
       res: Int32Array.from(this.res), flag: Uint8Array.from(this.flag) };
   };
 
   function parsePDB(text) {
-    const b = new Builder(), lines = text.split(/\r?\n/);
+    const b = new Builder(), lines = text.split(/\r?\n/), hetnam = {};
     let compnd = '', altSeen = '';
     for (const line of lines) {
       const rec = line.slice(0, 6);
       if (rec === 'ENDMDL') break;
       if (rec === 'COMPND') { compnd += line.slice(10).trimEnd() + ' '; continue; }
+      if (rec === 'HETNAM') { const c = line.slice(11, 14).trim(); hetnam[c] = ((hetnam[c] || '') + line.slice(15).trim()).replace(/-\s*$/, '-'); continue; }
       if (rec !== 'ATOM  ' && rec !== 'HETATM') continue;
       const alt = line[16] || ' ';
       if (alt !== ' ') { if (!altSeen) altSeen = alt; if (alt !== altSeen) continue; }
@@ -74,6 +88,7 @@
       if (m[1] === 'MOLECULE') mol = m[2].trim();
       if (m[1] === 'CHAIN') m[2].split(',').forEach(c => { desc['chain:' + c.trim()] = mol; });
     });
+    for (const c in hetnam) desc['het:' + c] = hetnam[c];
     return b.done(desc, 'PDB');
   }
 
@@ -193,7 +208,8 @@
     for (let a = 0; a < st.natoms; a++) {
       const r = st.residues[st.res[a]];
       if (!chainSet.has(r.chain)) continue;
-      if (r.water ? !opt.water : r.additive ? !opt.additives : (r.het && !opt.het)) continue;
+      // assigned ligand units are always included; the het option covers glycans on polymer chains
+      if (r.water ? !opt.water : r.additive ? !opt.additives : (r.het && !opt.het && r.chain.indexOf('\u00b7') < 0)) continue;
       out.push(a);
     }
     return out;
@@ -205,45 +221,68 @@
     return s || (desc ? desc : 'Chain ' + id);
   }
   // Suggest roles and names; keeps one copy of each molecule (the copy that touches the others most)
+  function shortLigand(c) { return c.comp; }
+  // Suggest roles and names. Keeps one copy of each molecule (the copy that touches the others most),
+  // plus extra copies that contact the kept partners as much (homodimers, palindromic DNA strands).
   function suggest(st) {
-    const chains = st.chains.filter(c => c.nres > 0 || c.natoms > 20);
-    const isB = chains.map(c => BINDERISH.test(c.desc));
-    let role = chains.map((c, k) => (isB[k] ? 'binder' : 'target'));
-    if (!isB.some(Boolean) && chains.length > 1) {
-      const big = chains.reduce((m, c, k) => (c.nres > chains[m].nres ? k : m), 0);
-      role = chains.map((c, k) => (k === big ? 'target' : 'binder'));
-    }
-    const ent = c => c.entity || c.desc || ('chain:' + c.id);
-    const byEnt = new Map();
-    chains.forEach((c, k) => { const e = ent(c); if (!byEnt.has(e)) byEnt.set(e, []); byEnt.get(e).push(k); });
+    const units = st.chains.filter(c => (c.lig ? c.natoms >= 6 : c.nres > 0));
+    const polymer = units.filter(c => !c.lig), prot = polymer.filter(c => c.kind === 'protein'), nucl = polymer.filter(c => c.kind === 'DNA' || c.kind === 'RNA');
+    const role = new Map();
+    const binderish = prot.filter(c => BINDERISH.test(c.desc));
+    const entKey = c => (c.lig ? 'lig:' + c.comp : c.entity || c.desc || 'chain:' + c.id);
+    if (binderish.length) {
+      polymer.forEach(c => role.set(c.id, binderish.includes(c) ? 'binder' : 'target'));
+    } else if (nucl.length && prot.length) {
+      polymer.forEach(c => role.set(c.id, c.kind === 'protein' ? 'binder' : 'target'));
+    } else if (new Set(polymer.map(entKey)).size <= 1 && units.some(c => c.lig)) {
+      polymer.forEach(c => role.set(c.id, 'target'));
+      // the largest kind of ligand binds; small ones (fragments, ions left over) are ignored
+      const ligs = units.filter(c => c.lig), big = Math.max(...ligs.map(c => c.natoms / c.nres));
+      ligs.forEach(c => role.set(c.id, c.natoms / c.nres >= Math.max(8, big * 0.5) ? 'binder' : 'ignore'));
+    } else if (polymer.length > 1) {
+      const big = polymer.reduce((m, c) => (c.nres > m.nres ? c : m), polymer[0]);
+      polymer.forEach(c => role.set(c.id, entKey(c) === entKey(big) ? 'target' : 'binder'));
+    } else polymer.forEach(c => role.set(c.id, 'target'));
+    units.forEach(c => { if (!role.has(c.id)) role.set(c.id, 'ignore'); });
+
+    // copy selection over the units that have a role
+    const active = units.filter(c => role.get(c.id) !== 'ignore');
+    const groups = new Map();
+    active.forEach(c => { const e = entKey(c); if (!groups.has(e)) groups.set(e, []); groups.get(e).push(c); });
     const keep = new Set();
-    if ([...byEnt.values()].some(l => l.length > 1)) {
-      // greedy: start from the first chain, then for each molecule pick the copy closest to those kept
-      const ca = [];
-      for (let a = 0; a < st.natoms; a++) { const r = st.residues[st.res[a]]; if (r.std && (st.flag[a] & 8) === 0) ca.push(a); }
-      const chainAtoms = new Map(chains.map(c => [c.id, []]));
-      ca.forEach(a => { const l = chainAtoms.get(st.residues[st.res[a]].chain); if (l && l.length < 4000) l.push(a); });
-      const groups = [...byEnt.values()];
-      keep.add(groups[0][0]);
-      for (const g of groups.slice(1)) {
-        if (g.length === 1) { keep.add(g[0]); continue; }
-        const keptIdx = [...keep].flatMap(k => chainAtoms.get(chains[k].id));
-        const grid = new Grid(st, keptIdx, 8);
+    if ([...groups.values()].some(g => g.length > 1)) {
+      const atoms = new Map(active.map(c => [c.id, []]));
+      for (let a = 0; a < st.natoms; a++) {
+        const r = st.residues[st.res[a]], l = atoms.get(r.chain);
+        if (l && l.length < 4000 && (r.het || (st.flag[a] & 8) === 0)) l.push(a);
+      }
+      const touch = (c, set) => {
+        const idx = [...set].filter(u => u !== c).flatMap(u => atoms.get(u.id)); if (!idx.length) return 0;
+        const grid = new Grid(st, idx, 8); let n = 0; for (const a of atoms.get(c.id)) grid.near(a, 64, () => { n++; }); return n;
+      };
+      const order = [...groups.values()].sort((g1, g2) => (role.get(g1[0].id) === 'binder' ? -1 : 0) - (role.get(g2[0].id) === 'binder' ? -1 : 0));
+      keep.add(order[0][0]);
+      for (const g of order.slice(1)) {
         let best = g[0], bestN = -1;
-        for (const k of g) {
-          let cnt = 0; for (const a of chainAtoms.get(chains[k].id)) grid.near(a, 64, () => { cnt++; });
-          if (cnt > bestN) { bestN = cnt; best = k; }
-        }
+        for (const c of g) { const n = touch(c, keep); if (n > bestN) { bestN = n; best = c; } }
         keep.add(best);
       }
-    } else chains.forEach((c, k) => keep.add(k));
-    return chains.map((c, k) => ({ id: c.id, desc: c.desc, nres: c.nres, natoms: c.natoms, seq: c.seq,
-      role: keep.has(k) && c.nres > 0 ? role[k] : 'ignore', name: shortName(c.desc, c.id) }));
+      // extra copies that touch the kept molecules of the other role about as much as the kept copy does
+      for (const g of order) {
+        if (g.length < 2) continue;
+        const kept = g.find(c => keep.has(c)), other = new Set([...keep].filter(c => role.get(c.id) !== role.get(kept.id)));
+        const ref = touch(kept, other);
+        g.forEach(c => { if (!keep.has(c) && ref > 0 && touch(c, other) >= 0.4 * ref) keep.add(c); });
+      }
+    } else active.forEach(c => keep.add(c));
+    const nameOf = c => c.lig ? shortLigand(c) : c.kind === 'DNA' || c.kind === 'RNA' ? (c.desc && c.desc.length <= 24 && !/^(5'|DNA \(|RNA \()/.test(c.desc) ? c.desc : c.kind) : shortName(c.desc, c.id);
+    return units.map(c => ({ id: c.id, desc: c.desc, nres: c.nres, natoms: c.natoms, seq: c.seq, kind: c.kind,
+      role: keep.has(c) ? role.get(c.id) : 'ignore', name: nameOf(c) }));
   }
 
   function label(st, ri, prefix) {
     const r = st.residues[ri];
-    return (prefix ? r.chain + ':' : '') + (AA[r.comp] || r.comp) + r.num + r.ins;
+    return (prefix ? r.chain.split('\u00b7')[0] + ':' : '') + (AA[r.comp] || NUC[r.comp] || r.comp) + r.num + r.ins;
   }
   // assign: [{id, role:'binder'|'target'|'ignore', name}]
   function contacts(st, assign, opt) {

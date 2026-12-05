@@ -1,6 +1,6 @@
 # Chord interaction map
 
-A browser tool for making chord-style interaction maps of binder–target contacts: antibodies, Fabs, nanobodies or ligands on one side, target proteins on the other.
+A browser tool for making chord-style interaction maps of binder–target contacts: antibodies, Fabs, nanobodies, proteins or small-molecule ligands on one side, target proteins, DNA or RNA on the other.
 
 **[Open the tool →](https://haydenfisher.github.io/chord-interaction-map/)**
 
@@ -11,7 +11,7 @@ Unlike the usual chord-diagram functions, **each binder sector can be any width*
   <img src="docs/example-two-targets.svg" width="380" alt="A nanobody and a Fab drawn as residues at the top, two target proteins at the bottom, shared residues marked with dots">
 </p>
 
-The example data are synthetic.
+The example data above are synthetic. Real examples can be loaded from the PDB in the tool (see below).
 
 ## Use it
 
@@ -27,14 +27,29 @@ Everything runs in your browser. Structures and contact tables are never uploade
 4. Adjust the layout, colours, labels and filters.
 5. Export as **SVG** (editable in Illustrator or Inkscape) or **PNG** (300–1200 dpi), sized to the printed width you set.
 
+### Examples from the PDB
+
+The **Examples from the PDB** menu (Structure section) fetches a structure from RCSB and sets up a figure:
+
+| Entry | Complex | Shows |
+|---|---|---|
+| [6XDG](https://www.rcsb.org/structure/6XDG) | REGN10933 and REGN10987 Fabs on the SARS-CoV-2 RBD | two binders as wide sectors, shared residues |
+| [3HFM](https://www.rcsb.org/structure/3HFM) | HyHEL-10 Fab on hen egg-white lysozyme | heavy and light chains drawn as residues |
+| [1BRS](https://www.rcsb.org/structure/1BRS) | barnase–barstar | protein–protein, coloured by interaction type |
+| [1IEP](https://www.rcsb.org/structure/1IEP) | ABL kinase with imatinib | a small-molecule ligand as the binder |
+| [1AAY](https://www.rcsb.org/structure/1AAY) | Zif268 zinc fingers on DNA | protein–DNA, residue groups for the three fingers |
+| [1URN](https://www.rcsb.org/structure/1URN) | U1A on an RNA hairpin | protein–RNA |
+
 ## Contacts from a structure
 
 - Contacts are heavy-atom pairs between binder and target chains within a distance cutoff (default 4.0 Å). The weight of each residue pair is its number of atom pairs.
 - The first model and the first alternate conformation are used. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
-- When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most. For a homodimer target, set both chains to target.
-- Chain roles are guessed from molecule names (heavy/light chain, Fab, nanobody…). Names default to the molecule description in the file.
+- When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most.
+- Chain roles are guessed: antibody-like chains (heavy/light chain, Fab, nanobody…) are binders; with DNA or RNA, the protein is the binder and the nucleic acid the target; for a single protein with ligands, the drug-sized ligands are binders. Names default to the molecule description in the file.
+- Small-molecule ligands get their own rows (chain·code, e.g. `A·STI`), so they can be binders or targets. Nucleotides are labelled by base, e.g. `G10`; modified residues (phosphoserine, selenomethionine…) count as residues.
+- Copies of the same molecule that bind the same partner, such as a homodimer target or both strands of DNA, are kept together.
 - Interaction types are **approximate**, from distances and atom types only:
-  - salt bridge: Lys/Arg to Asp/Glu, ≤ 4 Å
+  - salt bridge: Lys/Arg to Asp/Glu or a nucleotide phosphate, ≤ 4 Å
   - H-bond: N/O pairs, ≤ 3.5 Å
   - hydrophobic: side-chain carbons
   - other: everything else
@@ -85,7 +100,7 @@ See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 
 ## Hosting
 
-The tool is a static page (`index.html` and the `js/` folder) with no build step. It makes no requests to other sites, except the optional fetch from RCSB.
+The tool is a static page (`index.html` and the `js/` folder) with no build step. It makes no requests to other sites, except the optional fetch from RCSB (PDB codes and the examples).
 
 To host it on GitHub Pages: push this repository to GitHub, then go to **Settings → Pages**, choose **Deploy from a branch**, pick `main` and `/ (root)`, and save. The page appears at `https://<username>.github.io/<repository>/`.
 

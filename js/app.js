@@ -98,6 +98,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   };
   const TGREY = ['#9a9a9a', '#b9a77c', '#7f9fb5', '#a88fb0'];
   const DEFAULT_TARGET = 'Target protein';
+  const KNOWN_TYPES = ['salt bridge', 'h-bond', 'hydrophobic', 'other']; // types found from structures: fixed colour slots
 
   const DEF = Object.assign({
     binderWidth: 4, entGap: 1.5, resGap: 0.8, groupGap: 0, sideGap: 30, rot: 0, topDir: 'ltr', botDir: 'ltr',
@@ -200,7 +201,9 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     topN.forEach(n => { hasT[n] = true; }); botN.forEach(n => { hasB[n] = true; });
     rows.forEach(r => { if (!r.ar) hasT[r.a] = false; if (!r.br) hasB[r.b] = false; });
     const expT = n => !!(S.ents[n].exp && hasT[n]), expB = n => !!(S.ents[n].exp && hasB[n]);
-    const types = uniq(rows.map(r => r.t).filter(Boolean));
+    // the four types found from structures keep a fixed order (and so fixed colours); other types follow in order of appearance
+    const ki = t => { const k = KNOWN_TYPES.indexOf(t.toLowerCase()); return k < 0 ? 99 : k; };
+    const types = uniq(rows.map(r => r.t).filter(Boolean)).map((t, i) => [t, i]).sort((a, b) => ki(a[0]) - ki(b[0]) || a[1] - b[1]).map(x => x[0]);
     const hidden = new Set(S.hiddenTypes);
     const agg = new Map();
     for (const r of rows) {
@@ -290,7 +293,10 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const { items, links, groups } = M;
     const R = S.radius, T = S.track, rL = R - S.linkGap;
     const tcol = S.typeColors.split(/[,\s]+/).filter(c => /^#[0-9a-f]{3,8}$/i.test(c));
-    const typeCol = t => (t ? tcol[M.types.indexOf(t) % tcol.length] || '#888' : '#999');
+    // fixed slots only when the table uses the structure-derived type names; otherwise colours follow the order of appearance
+    const anyKnown = M.types.some(x => KNOWN_TYPES.includes(x.toLowerCase()));
+    const typeSlot = t => { if (!anyKnown) return M.types.indexOf(t); const k = KNOWN_TYPES.indexOf(t.toLowerCase()); return k >= 0 ? k : KNOWN_TYPES.length + M.types.filter(x => !KNOWN_TYPES.includes(x.toLowerCase())).indexOf(t); };
+    const typeCol = t => (t ? tcol[typeSlot(t) % tcol.length] || '#888' : '#999');
     const itemCol = it => (it.res && it.g >= 0 && groups[it.g].color) || S.ents[it.ent].color;
     const color = l => S.colorBy === 'target' ? S.ents[l.b].color : S.colorBy === 'group' ? itemCol(l.B) : S.colorBy === 'type' ? typeCol(l.t) : S.colorBy === 'single' ? S.single : S.ents[l.a].color;
     const dot = S.overlap === 'dot' || S.overlap === 'both', bold = S.overlap === 'bold' || S.overlap === 'both';
@@ -464,11 +470,16 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   // ---------- structure files ----------
   let ST = null, stName = '', lastRun = '';
   function setStatus(t, err) { const el = $('stStatus'); el.textContent = t; el.classList.toggle('err', !!err); }
-  async function loadStructure(text, name) {
+  async function loadStructure(text, name, preset) {
     setStatus('Reading ' + name + '…');
     await new Promise(r => setTimeout(r, 30));
     try { ST = window.ChordStruct.parse(text, name); stName = name; } catch (e) { setStatus('Could not read ' + name + ': ' + e.message, true); return; }
     const sug = window.ChordStruct.suggest(ST);
+    if (preset) sug.forEach(c => {
+      const nm = preset.names && preset.names[c.id];
+      if (nm) { c.name = nm; if (c.role === 'ignore' && !preset.keepIgnored) return; }
+      if (preset.roles && preset.roles[c.id]) c.role = preset.roles[c.id];
+    });
     $('chainTable').innerHTML = sug.map(c => `<tr data-id="${esc(c.id)}">
       <td><div class="cid">${esc(c.id)}</div><div class="cdesc">${c.nres} res</div></td>
       <td><select data-k="role" aria-label="Role of chain ${esc(c.id)}">${['binder', 'target', 'ignore'].map(r => `<option value="${r}"${r === c.role ? ' selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select></td>
@@ -508,6 +519,48 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     } catch (e) { setStatus(`Could not fetch ${id} (${e.message}). Where network access is blocked, download the file from rcsb.org and drop it here.`, true); }
   });
   $('pdbId').addEventListener('keydown', e => { if (e.key === 'Enter') $('bFetch').click(); });
+
+  // examples fetched from the PDB: chain names/roles, then display settings applied after the contacts are found
+  const PDB_EXAMPLES = [
+    { id: '6XDG', label: 'Antibody–antigen: two Fabs on the SARS-CoV-2 RBD (6XDG)',
+      names: { A: 'REGN10987', C: 'REGN10987', B: 'REGN10933', D: 'REGN10933', E: 'Spike RBD' },
+      set: { topTitle: 'Fabs', colorBy: 'binder', overlap: 'dot', binderWidth: 6, chainPrefix: true } },
+    { id: '3HFM', label: 'Antibody–antigen: HyHEL-10 heavy and light chains on lysozyme (3HFM)',
+      names: { H: 'HyHEL-10 VH', L: 'HyHEL-10 VL', Y: 'Lysozyme' },
+      set: { topTitle: '', colorBy: 'binder', overlap: 'dot', chainPrefix: false, order: { top: ['HyHEL-10 VH', 'HyHEL-10 VL'], bottom: ['Lysozyme'] }, ents: { 'HyHEL-10 VH': { exp: true }, 'HyHEL-10 VL': { exp: true } } } },
+    { id: '1BRS', label: 'Protein–protein: barnase–barstar (1BRS)',
+      names: { A: 'Barnase', D: 'Barstar' },
+      set: { topTitle: '', overlap: 'none', colorBy: 'type', ents: { Barstar: { exp: true } } } },
+    { id: '1IEP', label: 'Protein–small molecule: ABL kinase with imatinib (1IEP)',
+      names: { A: 'ABL kinase', 'A\u00b7STI': 'Imatinib' },
+      set: { topTitle: '', overlap: 'none', colorBy: 'type', binderWidth: 8, resFont: 11 } },
+    { id: '1AAY', label: 'Protein–DNA: Zif268 zinc fingers on DNA (1AAY)',
+      names: { A: 'Zif268', B: 'DNA', C: 'DNA' },
+      set: { topTitle: '', overlap: 'none', colorBy: 'type', groups: 'Finger 1 | 103-130 | #e3a33b | Zif268\nFinger 2 | 131-158 | #6aaa6f | Zif268\nFinger 3 | 159-190 | #4f8fc0 | Zif268', ents: { Zif268: { exp: true } } } },
+    { id: '1URN', label: 'Protein–RNA: U1A on an RNA hairpin (1URN)',
+      names: { A: 'U1A', P: 'RNA hairpin' },
+      set: { topTitle: '', overlap: 'none', colorBy: 'type', binderWidth: 6 } }
+  ];
+  $('pdbExSel').innerHTML = '<option value="">Examples from the PDB…</option>' + PDB_EXAMPLES.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join('');
+  async function loadPdbExample(ex) {
+    $('pdbId').value = ex.id;
+    setStatus('Fetching ' + ex.id + ' from RCSB…');
+    let text;
+    try {
+      const r = await fetch(`https://files.rcsb.org/download/${ex.id}.cif`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      text = await r.text();
+    } catch (e) { setStatus(`Could not fetch ${ex.id} (${e.message}). The examples need access to files.rcsb.org.`, true); return; }
+    await loadStructure(text, ex.id + '.cif', ex);
+    if (lastRun !== ex.id + '.cif') return;
+    const { ents = {}, ...rest } = clone(ex.set || {});
+    Object.assign(S, { topTitle: '', overlap: 'none', colorBy: 'binder', binderWidth: DEF.binderWidth, resFont: DEF.resFont, chainPrefix: true }, rest);
+    Object.entries(ents).forEach(([n, o]) => { if (S.ents[n]) Object.assign(S.ents[n], o); });
+    syncUI(); update();
+  }
+  $('pdbExSel').addEventListener('change', e => {
+    const ex = PDB_EXAMPLES[e.target.value]; e.target.value = ''; if (ex) loadPdbExample(ex);
+  });
 
   // ---------- files ----------
   async function readFile(f) {
@@ -606,7 +659,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('bSave').addEventListener('click', () => saveFile('interaction_map_settings.json', JSON.stringify(S, null, 2)));
 
   // expose a small hook for testing in the console
-  window.ChordMap = { state: () => S, model: () => M, loadStructure, runContacts, svgText, setPngDpi, handleFile };
+  window.ChordMap = { state: () => S, model: () => M, loadStructure, runContacts, loadPdbExample, PDB_EXAMPLES, svgText, setPngDpi, handleFile };
 
   syncUI();
   render();
