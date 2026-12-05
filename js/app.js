@@ -709,6 +709,15 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('zPrint').addEventListener('click', () => setZoom(true));
   $('bSizeChip').addEventListener('click', () => { showPanel('export'); $('c-widthMM').focus(); });
 
+  // light by default; dark is a choice kept in this browser
+  function setTheme(dark) {
+    if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+    $('bTheme').setAttribute('aria-pressed', dark);
+    try { localStorage.setItem('chord-map-theme', dark ? 'dark' : 'light'); } catch (e) {}
+  }
+  $('bTheme').setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark');
+  $('bTheme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme !== 'dark'));
+
   // start screen
   const ring = c => `<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" stroke="#dfe3e9" stroke-width="5"/><path d="M9 13 A17 17 0 0 1 35 13" fill="none" stroke="${c}" stroke-width="5"/><path d="M14 13 Q22 22 30 36 M28 12 Q20 24 12 34" fill="none" stroke="${c}" stroke-opacity=".45" stroke-width="2.4"/></svg>`;
   const EXCOL = ['#3a55d4', '#b3261e', '#16865f', '#d98a0b', '#8b3fc9', '#0b7fa8'];

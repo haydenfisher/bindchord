@@ -6,10 +6,12 @@
 <title>Chord Interaction Map</title>
 <meta name="description" content="Make chord-style interaction maps of binder–residue contacts, with binder sectors of any width. Reads PDB/mmCIF, runs in your browser, exports SVG and PNG.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Ccircle r='8' fill='none' stroke='%2316191d' stroke-width='2.4' stroke-dasharray='11 2.5'/%3E%3Cpath d='M-5 -4Q0 0 3.5 6' stroke='%232f5bd3' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>try{if(localStorage.getItem("chord-map-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
 <style>
 /* Studio layout: top bar, a rail of panels, one settings panel at a time, the figure fitted to the space left, a status bar.
    Clicking a sector or label in the figure opens a small editor next to it. One accent colour; system fonts only, so no requests to other sites. */
-:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1217);--panel:light-dark(#ffffff,#171b22);--ink:light-dark(#16191d,#e7e9ee);--mute:light-dark(#5b6470,#9aa2b1);--line:light-dark(#e3e6eb,#2a303b);--soft:light-dark(#f1f3f6,#212631);--acc:light-dark(#2f5bd3,#8aa9f2);--accTint:light-dark(#eaf0fd,#1e2a47);--onAcc:light-dark(#ffffff,#0f1217);--err:light-dark(#b42318,#f97066);--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
+:root{color-scheme:light;--bg:light-dark(#f4f5f7,#0f1217);--panel:light-dark(#ffffff,#171b22);--ink:light-dark(#16191d,#e7e9ee);--mute:light-dark(#5b6470,#9aa2b1);--line:light-dark(#e3e6eb,#2a303b);--soft:light-dark(#f1f3f6,#212631);--acc:light-dark(#2f5bd3,#8aa9f2);--accTint:light-dark(#eaf0fd,#1e2a47);--onAcc:light-dark(#ffffff,#0f1217);--err:light-dark(#b42318,#f97066);--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
+:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;overflow:hidden;
@@ -177,6 +179,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
   <span class="grow"></span>
   <button class="ico ghost" id="bUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
   <button class="ico ghost" id="bRedo" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  <button class="ico ghost" id="bTheme" aria-label="Dark mode" aria-pressed="false" title="Dark mode"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg></button>
   <button id="bStart">New</button>
   <div class="menuWrap">
     <button class="pri" id="bExport" aria-haspopup="menu" aria-expanded="false" aria-controls="expMenu">Export <svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -404,7 +407,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
 <div id="dropAll">Drop a structure, table, settings or SVG file</div>
 <div id="toast" role="status"></div>
-<script src="js/structure.js"></script>
-<script src="js/app.js"></script>
+<script src="js/structure.js?v=1.1.0"></script>
+<script src="js/app.js?v=1.1.0"></script>
 </body>
 </html>
