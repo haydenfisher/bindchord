@@ -1,0 +1,40 @@
+binder,residue,contacts,type
+Nb-A,N24,3,H-bond
+Nb-A,D27,2,Hydrophobic
+Nb-A,F28,6,Salt bridge
+Nb-A,V31,4,H-bond
+Nb-A,R33,7,H-bond
+Nb-A,E35,7,H-bond
+Nb-A,Y58,2,Hydrophobic
+Nb-A,Y60,1,Salt bridge
+Nb-A,Q61,1,Hydrophobic
+Nb-A,D64,3,H-bond
+Nb-A,G98,2,Salt bridge
+Nb-A,W101,3,H-bond
+Fab-C,Q61,4,H-bond
+Fab-C,D64,2,Salt bridge
+Fab-C,I66,8,Hydrophobic
+Fab-C,G98,7,Hydrophobic
+Fab-C,W101,8,Salt bridge
+Fab-C,S104,6,H-bond
+Fab-C,H105,4,H-bond
+Fab-C,M140,8,Hydrophobic
+Fab-C,S142,5,Salt bridge
+Fab-C,E145,2,Salt bridge
+Fab-C,H147,6,H-bond
+Fab-C,T150,7,H-bond
+Fab-C,E152,6,H-bond
+Fab-C,P178,8,Salt bridge
+Fab-C,S181,2,Hydrophobic
+Nb-B,H147,5,Salt bridge
+Nb-B,T150,2,H-bond
+Nb-B,E152,5,Hydrophobic
+Nb-B,S155,5,Hydrophobic
+Nb-B,P158,1,Hydrophobic
+Nb-B,S181,6,H-bond
+Nb-B,F183,8,H-bond
+Nb-B,M186,3,Hydrophobic
+Nb-B,Q190,7,Hydrophobic
+Nb-B,T192,2,H-bond
+Nb-B,Q195,5,Hydrophobic
+Nb-B,R198,5,Hydrophobic
