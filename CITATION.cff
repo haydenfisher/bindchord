@@ -6,6 +6,7 @@ authors:
   - family-names: Fisher
     given-names: Hayden
     affiliation: "ESRF, The European Synchrotron"
+    orcid: "https://orcid.org/0000-0003-0093-0921"
 version: 1.0.0
 doi: 10.5281/zenodo.24858295
 date-released: 2026-12-05
