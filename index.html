@@ -10,8 +10,8 @@
 <style>
 /* Studio layout: top bar, a rail of panels, one settings panel at a time, the figure fitted to the space left, a status bar.
    Clicking a sector or label in the figure opens a small editor next to it. One accent colour; system fonts only, so no requests to other sites. */
-:root{color-scheme:light;--bg:light-dark(#f4f5f7,#0f1217);--panel:light-dark(#ffffff,#171b22);--ink:light-dark(#16191d,#e7e9ee);--mute:light-dark(#5b6470,#9aa2b1);--line:light-dark(#e3e6eb,#2a303b);--soft:light-dark(#f1f3f6,#212631);--acc:light-dark(#2f5bd3,#8aa9f2);--accTint:light-dark(#eaf0fd,#1e2a47);--onAcc:light-dark(#ffffff,#0f1217);--err:light-dark(#b42318,#f97066);--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
-:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#f4f5f7;--panel:#ffffff;--ink:#16191d;--mute:#5b6470;--line:#e3e6eb;--soft:#f1f3f6;--acc:#2f5bd3;--accTint:#eaf0fd;--onAcc:#ffffff;--err:#b42318;--errBg:#fdecea;--dash:#b9c2cf;--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1217;--panel:#171b22;--ink:#e7e9ee;--mute:#9aa2b1;--line:#2a303b;--soft:#212631;--acc:#8aa9f2;--accTint:#1e2a47;--onAcc:#0f1217;--err:#f97066;--errBg:#3a1d1b;--dash:#4a5262}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;overflow:hidden;
@@ -89,10 +89,10 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
 /* stage */
 .stage{grid-area:stage;position:relative;display:flex;flex-direction:column;min-height:0}
-#msg{margin:16px 24px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err)}
+#msg{margin:16px 24px 0;padding:8px 12px;border-radius:8px;background:var(--errBg);color:var(--err)}
 #msg:empty{display:none}
 .fit{flex:1;min-height:0;container-type:size;display:grid;place-items:center;margin:24px 24px 60px}
-.paper{width:min(100cqw,calc(100cqh * var(--ar,1)),880px);aspect-ratio:var(--ar,1);background:#fff;border-radius:4px;box-shadow:var(--shadow)}
+.paper{width:min(100%,640px);width:min(100cqw,calc(100cqh * var(--ar,1)),880px);aspect-ratio:var(--ar,1);background:#fff;border-radius:4px;box-shadow:var(--shadow)}
 .paper.tr{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
 #fig{width:100%;height:100%;display:block;color:#16191d}
 .stage.print .fit{container-type:normal;overflow:auto;place-items:start center;margin:16px 16px 60px;padding:8px}
@@ -118,7 +118,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 .startIn .lead{margin:8px 0 0;color:var(--mute);font-size:15px;max-width:62ch}
 .ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .way{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-.way.dz{border:2px dashed color-mix(in srgb,var(--mute) 45%,transparent)}
+.way.dz{border:2px dashed var(--dash)}
 .way h2{margin:0;font-size:15px}
 .way p{margin:0;color:var(--mute)}
 .way .bar{margin-top:auto;width:100%}
@@ -150,7 +150,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 #pop .acts{display:flex;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
 #pop .acts button{flex:1}
 
-#dropAll{position:fixed;inset:0;background:color-mix(in srgb,#2f5bd3 16%,transparent);border:3px dashed #2f5bd3;display:none;align-items:center;justify-content:center;font:600 22px/1.2 system-ui,sans-serif;color:#2f5bd3;z-index:50;pointer-events:none}
+#dropAll{position:fixed;inset:0;background:rgba(47,91,211,.16);border:3px dashed #2f5bd3;display:none;align-items:center;justify-content:center;font:600 22px/1.2 system-ui,sans-serif;color:#2f5bd3;z-index:50;pointer-events:none}
 #dropAll.on{display:flex}
 #toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:#16191d;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
 #toast.on{opacity:1}
@@ -407,7 +407,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
 <div id="dropAll">Drop a structure, table, settings or SVG file</div>
 <div id="toast" role="status"></div>
-<script src="js/structure.js?v=1.1.0"></script>
-<script src="js/app.js?v=1.1.0"></script>
+<script src="js/structure.js?v=1.1.1"></script>
+<script src="js/app.js?v=1.1.1"></script>
 </body>
 </html>
