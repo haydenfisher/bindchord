@@ -2,6 +2,8 @@
 
 A browser tool for making chord-style interaction maps of binder–target contacts: antibodies, Fabs, nanobodies or ligands on one side, target proteins on the other.
 
+**[Open the tool →](https://haydenfisher.github.io/chord-interaction-map/)**
+
 Unlike the usual chord-diagram functions, **each binder sector can be any width**, independent of the residue width. A binder no longer has to be as narrow as a single residue. Any molecule can also be drawn as its individual residues, on either side of the circle.
 
 <p align="center">
@@ -13,7 +15,9 @@ The example data are synthetic.
 
 ## Use it
 
-Open the hosted page (see *Hosting* below), or download the repository and open `index.html` in a browser.
+**Open the tool: https://haydenfisher.github.io/chord-interaction-map/**
+
+Or download the repository and open `index.html` in a browser.
 
 Everything runs in your browser. Structures and contact tables are never uploaded anywhere, so it is safe to use with unpublished structures.
 
