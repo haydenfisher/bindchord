@@ -94,7 +94,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     default: ['#3a55d4', '#b3261e', '#8b3fc9', '#d98a0b', '#16865f', '#0b7fa8', '#c2417a', '#5d6b2f'],
     okabe: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#F0E442', '#000000'],
     tol: ['#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB'],
-    greys: ['#333333', '#666666', '#999999', '#bbbbbb']
+    greys: ['#333333', '#666666', '#999999', '#bbbbbb'],
+    festive: ['#c8102e', '#1e7d4f', '#d4a017', '#7a1f3d', '#2e9e6a', '#b5651d', '#0b5d3b', '#e05a47']
   };
   const TGREY = ['#9a9a9a', '#b9a77c', '#7f9fb5', '#a88fb0'];
   const DEFAULT_TARGET = 'Target protein';
@@ -909,6 +910,42 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   }
   $('bTheme').setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark');
   $('bTheme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme !== 'dark'));
+
+  // festive theme: offered in December only, on by default then, off is remembered
+  const XMAS = new Date().getMonth() === 11 || /[?&]xmas\b/.test(location.search);
+  let snowStop = null;
+  function snow(on) {
+    if (snowStop) { snowStop(); snowStop = null; }
+    if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'); cv.id = 'snow'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+    const cx = cv.getContext('2d'); let W, H, raf;
+    const size = () => { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); };
+    size(); addEventListener('resize', size);
+    const mk = y => ({ x: Math.random() * W, y, r: 1 + Math.random() * 2.2, v: .35 + Math.random() * .7, p: Math.random() * 6.3, a: .45 + Math.random() * .45 });
+    const flakes = Array.from({ length: Math.round(Math.min(90, W * H / 14000)) }, () => mk(Math.random() * H));
+    const tick = () => {
+      cx.clearRect(0, 0, W, H);
+      cx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#ffffff' : '#a9bcd6';
+      for (const f of flakes) {
+        f.y += f.v; f.p += .012; f.x += Math.sin(f.p) * .35;
+        if (f.y > H + 4) Object.assign(f, mk(-4));
+        cx.globalAlpha = f.a; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    snowStop = () => { cancelAnimationFrame(raf); removeEventListener('resize', size); cv.remove(); };
+  }
+  function setXmas(on, remember) {
+    if (on) document.documentElement.dataset.xmas = ''; else delete document.documentElement.dataset.xmas;
+    $('bXmas').setAttribute('aria-pressed', on); snow(on);
+    if (remember) try { localStorage.setItem('chord-map-xmas', on ? 'on' : 'off'); } catch (e) {}
+  }
+  if (XMAS) {
+    $('bXmas').hidden = false;
+    setXmas('xmas' in document.documentElement.dataset || /[?&]xmas\b/.test(location.search), false);
+    $('bXmas').addEventListener('click', () => { const on = !('xmas' in document.documentElement.dataset); setXmas(on, true); if (on) toast('Merry Christmas! 🎄'); });
+  } else delete document.documentElement.dataset.xmas;
 
   // start screen
   const ring = c => `<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" stroke="#dfe3e9" stroke-width="5"/><path d="M9 13 A17 17 0 0 1 35 13" fill="none" stroke="${c}" stroke-width="5"/><path d="M14 13 Q22 22 30 36 M28 12 Q20 24 12 34" fill="none" stroke="${c}" stroke-opacity=".45" stroke-width="2.4"/></svg>`;
