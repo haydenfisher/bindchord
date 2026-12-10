@@ -544,6 +544,9 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const confTxt = conf > 0 ? `, ignoring atoms with pLDDT below ${conf}` : '';
     if (!res.npairs) { setStatus('No contacts between the binder and target chains at ' + cut.toFixed(1) + ' Å' + confTxt + '.', true); return; }
     S.data = res.csv; S.groups = ''; S.minW = 0; S.hiddenTypes = []; S.botTitle = '';
+    // every chain of each molecule, so the 3D scripts colour whole molecules, including chains without contacts
+    S.chains = {};
+    assign.filter(a => a.role !== 'ignore').forEach(a => { const n = a.name.trim() || 'Chain ' + a.id; (S.chains[n] = S.chains[n] || []).push(a.id); });
     S.order = { top: res.binders.slice(), bottom: res.targets.slice() };
     // re-running on the same structure keeps colours, labels and expansion; a new structure starts fresh
     const keep = lastRun === stName; lastRun = stName;
@@ -630,7 +633,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       if (/\.svg$/i.test(name)) { applySettings(settingsFromSVG(text)); setSrc(name); hideStart(); toast('Figure settings restored from SVG'); return; }
       if (/\.json$/i.test(name)) { applySettings(JSON.parse(text)); hideStart(); toast('Settings loaded'); return; }
       if (/\.(pdb|ent|cif|mmcif)$/i.test(name) || (!/\.(csv|tsv|txt|dat)$/i.test(name) && /^(HEADER|ATOM {2}|HETATM|data_)/m.test(text.slice(0, 20000)))) { await loadStructure(text, name); return; }
-      S.data = text; $('data').value = text; setSrc(name); hideStart(); update(); toast('Table loaded');
+      S.data = text; S.chains = {}; $('data').value = text; setSrc(name); hideStart(); update(); toast('Table loaded');
     } catch (e) { toast('Could not open ' + f.name + ': ' + e.message); }
   }
   [['stFile'], ['file'], ['setFile']].forEach(([id]) => $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); }));
@@ -737,6 +740,9 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       if (!rn || POLY.has(rn)) e.poly = true; else e.het.add(rn);
     };
     rows.forEach(r => { add(r.a, r.bch, r.bn); add(r.b, r.tch, r.tn); });
+    // chains assigned to a molecule when its contacts were found from a structure (ligands are chain·code)
+    const ch = S.chains || {};
+    u.forEach((m, name) => (ch[name] || []).forEach(id => { const [c, comp] = String(id).split('\u00b7'); add(name, c, comp || ''); }));
     return u;
   }
   function scriptData() {
