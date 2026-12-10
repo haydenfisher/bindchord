@@ -921,15 +921,26 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const cx = cv.getContext('2d'); let W, H, raf;
     const size = () => { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); };
     size(); addEventListener('resize', size);
-    const mk = y => ({ x: Math.random() * W, y, r: 1 + Math.random() * 2.2, v: .35 + Math.random() * .7, p: Math.random() * 6.3, a: .45 + Math.random() * .45 });
-    const flakes = Array.from({ length: Math.round(Math.min(90, W * H / 14000)) }, () => mk(Math.random() * H));
+    const mk = y => { const big = Math.random() < .22; return { x: Math.random() * W, y, r: big ? 4 + Math.random() * 3.5 : 1 + Math.random() * 2.2, big, v: big ? .45 + Math.random() * .4 : .35 + Math.random() * .7, p: Math.random() * 6.3, a: .5 + Math.random() * .4, t: Math.random() * 6.3, s: (Math.random() - .5) * .02 }; };
+    const flakes = Array.from({ length: Math.round(Math.min(150, W * H / 8500)) }, () => mk(Math.random() * H));
     const tick = () => {
       cx.clearRect(0, 0, W, H);
-      cx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#ffffff' : '#a9bcd6';
+      const col = document.documentElement.dataset.theme === 'dark' ? '#ffffff' : '#9fb6d6'; cx.fillStyle = cx.strokeStyle = col; cx.lineCap = 'round';
       for (const f of flakes) {
         f.y += f.v; f.p += .012; f.x += Math.sin(f.p) * .35;
         if (f.y > H + 4) Object.assign(f, mk(-4));
-        cx.globalAlpha = f.a; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill();
+        cx.globalAlpha = f.a;
+        if (!f.big) { cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill(); continue; }
+        // six-armed snowflake with little side branches
+        f.t += f.s; cx.lineWidth = 1.2; cx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = f.t + k * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), r = f.r, b = r * .55, w = r * .3;
+          cx.moveTo(f.x, f.y); cx.lineTo(f.x + c * r, f.y + s * r);
+          const bx = f.x + c * b, by = f.y + s * b;
+          cx.moveTo(bx, by); cx.lineTo(bx + Math.cos(a + .8) * w, by + Math.sin(a + .8) * w);
+          cx.moveTo(bx, by); cx.lineTo(bx + Math.cos(a - .8) * w, by + Math.sin(a - .8) * w);
+        }
+        cx.stroke();
       }
       raf = requestAnimationFrame(tick);
     };
