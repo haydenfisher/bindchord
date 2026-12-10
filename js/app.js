@@ -1,4 +1,4 @@
-/* Chord interaction map: drawing, controls and export. */
+/* BindChord: drawing, controls and export. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -779,7 +779,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       return [...[...byCh].map(([ch, ns]) => `(${ch ? `chain ${ch} and ` : ''}resi ${ns.join('+')})`), ...het].join(' or ') || 'none';
     };
     const code = pdbCode(), L = [];
-    L.push(`# PyMOL script from Chord interaction map (doi:10.5281/zenodo.24858295)`);
+    L.push(`# PyMOL script from BindChord (doi:10.5281/zenodo.24858295)`);
     L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
     L.push(code ? `fetch ${code}, async=0` : `# load ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
     if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));
@@ -806,7 +806,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       return [...[...byCh].map(([ch, ns]) => `${ch ? '/' + ch : ''}:${ns.join(',')}`), ...het].join(' | ');
     };
     const code = pdbCode(), L = [];
-    L.push(`# ChimeraX script from Chord interaction map (doi:10.5281/zenodo.24858295)`);
+    L.push(`# ChimeraX script from BindChord (doi:10.5281/zenodo.24858295)`);
     L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
     L.push(code ? `open ${code}` : `# open ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
     if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));

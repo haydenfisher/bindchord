@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If a figure made with this tool appears in your work, please cite it as below."
-title: "Chord interaction map"
+title: "BindChord: chord maps of what binds where"
 type: software
 authors:
   - family-names: Fisher
@@ -11,8 +11,8 @@ version: 1.1.0
 doi: 10.5281/zenodo.24858295
 date-released: 2026-12-05
 license: MIT
-repository-code: "https://github.com/haydenfisher/chord-interaction-map"
-url: "https://haydenfisher.github.io/chord-interaction-map/"
+repository-code: "https://github.com/haydenfisher/bindchord"
+url: "https://haydenfisher.github.io/bindchord/"
 abstract: >-
   A browser tool for chord-style interaction maps of binder–target contacts,
   with binder sectors of adjustable width, residue-level views on either side,

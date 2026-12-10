@@ -1,10 +1,12 @@
-# Chord interaction map
+# BindChord
+
+**Chord maps of what binds where.** (Formerly *Chord interaction map*; versions up to 1.1.0 were released under that name.)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24858295.svg)](https://doi.org/10.5281/zenodo.24858295)
 
 A browser tool for making chord-style interaction maps of binder–target contacts: antibodies, Fabs, nanobodies, proteins or small-molecule ligands on one side, target proteins, DNA or RNA on the other.
 
-**[Open the tool →](https://haydenfisher.github.io/chord-interaction-map/)**
+**[Open the tool →](https://haydenfisher.github.io/bindchord/)**
 
 Unlike the usual chord-diagram functions, **each binder sector can be any width**, independent of the residue width. A binder no longer has to be as narrow as a single residue. Any molecule can also be drawn as its individual residues, on either side of the circle.
 
@@ -17,7 +19,7 @@ The example data above are synthetic. Real examples can be loaded from the PDB i
 
 ## Use it
 
-**Open the tool: https://haydenfisher.github.io/chord-interaction-map/**
+**Open the tool: https://haydenfisher.github.io/bindchord/**
 
 Or download the repository and open `index.html` in a browser.
 
@@ -121,7 +123,7 @@ python3 -m http.server 8000
 
 If a figure made with this tool appears in your work, please cite it (see [`CITATION.cff`](CITATION.cff)):
 
-> Fisher, H. (2026). *Chord interaction map* [software]. Zenodo. https://doi.org/10.5281/zenodo.24858295
+> Fisher, H. (2026). *BindChord: chord maps of what binds where* [software]. Zenodo. https://doi.org/10.5281/zenodo.24858295
 
 This DOI always points to the latest version. Each release also has its own DOI, listed on the [Zenodo record](https://doi.org/10.5281/zenodo.24858295).
 

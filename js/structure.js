@@ -1,4 +1,4 @@
-/* Chord interaction map: structure reading and contact finding.
+/* BindChord: structure reading and contact finding.
    Reads PDB and mmCIF text, finds inter-chain atom contacts within a cutoff,
    and classifies them approximately from geometry and atom types.
    Exposes window.ChordStruct = { parse, suggest, contacts }. */
