@@ -17,7 +17,10 @@
   const ADDITIVE = new Set(('GOL EDO PEG PGE PG4 1PE P6G 2PE 12P 15P PE4 PE5 PE8 P33 7PE MPD PGO PGR DMS SO4 PO4 PI ACT ACY FMT TRS EPE MES ' +
     'HEPES BME CIT FLC MLI MLA TAR SIN IMD IOD BR CL NA K LI CS RB MG CA SR BA NO3 NH4 SCN AZI DTT TLA ' +
     'BTB B3P NHE CXS IPA MOH EOH ETF PEU P4C DIO OXY UNX UNL').split(' '));
-  const POS = { LYS: ['NZ'], ARG: ['NH1', 'NH2', 'NE'] };
+  const POS = { LYS: ['NZ'], ARG: ['NH1', 'NH2', 'NE'], HIS: ['ND1', 'NE2'] };
+  // hydrogen-bond roles: N gives and O accepts, except for these (D gives, A accepts, B both, - neither)
+  const HB = { 'SER OG':'B', 'THR OG1':'B', 'TYR OH':'B', 'HIS ND1':'B', 'HIS NE2':'B', 'PRO N':'-', 'HYP N':'-', 'HYP OD1':'B' };
+  const HBNUC = { A: 'N1 N3 N7', G: 'N3 N7', C: 'N3', I: 'N3 N7' }; // ring nitrogens that accept; O2' does both
   const NEG = { ASP: ['OD1', 'OD2'], GLU: ['OE1', 'OE2'] };
   const BACKBONE = new Set(['N', 'CA', 'C', 'O', 'OXT']);
   const TYPES = ['Other', 'Hydrophobic', 'H-bond', 'Salt bridge']; // priority order, lowest first
@@ -34,24 +37,36 @@
     if (!el) el = (a.name.replace(/^[\d\s]+/, '')[0] || '').toUpperCase();
     if (el === 'H' || el === 'D') return;
     const comp = a.comp, aa = comp in AA, nuc = comp in NUC, water = WATER.has(comp), additive = ADDITIVE.has(comp);
-    const lig = !aa && !nuc && !water && !additive && !GLYCAN.has(comp);
+    const mod = !!a.poly && !aa && !nuc && !water; // a modified residue that is part of the chain's sequence
+    const lig = !aa && !nuc && !mod && !water && !additive && !GLYCAN.has(comp);
     const chain = (a.chain || '_') + (lig ? '\u00b7' + comp : '');
     const key = chain + '\u0001' + a.num + '\u0001' + a.ins + '\u0001' + comp;
     let ri = this.rmap.get(key);
     if (ri === undefined) {
       ri = this.residues.length; this.rmap.set(key, ri);
-      this.residues.push({ chain, asym: a.asym || a.chain || '_', num: a.num, ins: a.ins, comp, std: aa || nuc, water, additive, het: !aa && !nuc });
+      this.residues.push({ chain, asym: a.asym || a.chain || '_', num: a.num, ins: a.ins, comp, std: aa || nuc || mod, water, additive: additive && !mod, het: !aa && !nuc && !mod });
       let c = this.chains.get(chain);
       if (!c) { c = { id: chain, entity: lig ? '' : a.entity || '', nres: 0, natoms: 0, seq: '', naa: 0, nnuc: 0, dna: 0, lig, comp: lig ? comp : '' }; this.chains.set(chain, c); }
       if (aa || nuc) {
         c.nres++; if (aa) c.naa++; else { c.nnuc++; if (comp[0] === 'D') c.dna++; }
         if (c.seq.length < 12) c.seq += aa ? AA[comp] : NUC[comp];
         if (!c.entity && a.entity) c.entity = a.entity;
+      } else if (mod) {
+        c.nres++; if (/^(P$|OP|O\dP|O5')/.test(a.name)) c.nnuc++; else c.naa++;
+        if (!c.entity && a.entity) c.entity = a.entity;
       } else if (lig) { c.nres++; if (!c.ligEntity && a.entity) c.ligEntity = a.entity; }
     }
     this.chains.get(chain).natoms++;
     let f = 0;
-    if (el === 'N' || el === 'O') f |= 1;
+    if (el === 'N' || el === 'O') {
+      f |= 1;
+      const role = nuc ? (a.name === "O2'" ? 'B' : (HBNUC[NUC[comp]] || '').split(' ').includes(a.name) ? 'A' : '') : aa ? HB[comp + ' ' + a.name] : 'B';
+      const h = role || (el === 'N' ? 'D' : 'A');
+      if (h === 'D' || h === 'B') f |= 16;
+      if (h === 'A' || h === 'B') f |= 32;
+    }
+    if (el === 'C') f |= 64;
+    if (el === 'P' || el === 'S') f |= 128;
     if ((POS[comp] && POS[comp].includes(a.name))) f |= 2;
     if ((NEG[comp] && NEG[comp].includes(a.name)) || (nuc && PHOS.has(a.name))) f |= 4;
     if (el === 'C' && !BACKBONE.has(a.name) && a.name.indexOf("'") < 0 && a.name.indexOf('*') < 0) f |= 8;
@@ -68,16 +83,20 @@
       res: Int32Array.from(this.res), flag: Uint8Array.from(this.flag), b: Float32Array.from(this.b), rad: Float32Array.from(this.rad), assemblies: [], entry: '' };
   };
 
-  // One conformation per residue: the first alternate location listed for that residue. (Choosing one letter for
-  // the whole file would lose residues whose alternates start at another letter.)
-  function AltPicker() {
-    const first = new Map();
-    return (alt, chain, num, ins) => {
-      if (!alt) return true;
-      const k = chain + '|' + num + '|' + ins, f = first.get(k);
-      if (f === undefined) { first.set(k, alt); return true; }
-      return f === alt;
+  // One conformation per residue: the alternate location with the highest occupancy, or the first listed if equal.
+  // (Choosing one letter for the whole file would lose residues whose alternates start at another letter.)
+  function AltPicker(add) {
+    const chosen = new Map(); let cur = '', buf = [];
+    const flush = () => {
+      if (!buf.length) return;
+      const m = new Map(); buf.forEach(([alt, occ]) => { const e = m.get(alt) || m.set(alt, [0, 0]).get(alt); e[0] += occ; e[1]++; });
+      let best = '', top = -1; m.forEach(([sum, n], alt) => { if (sum / n > top + 1e-6) { top = sum / n; best = alt; } });
+      chosen.set(cur, best); buf.forEach(([alt, , a]) => { if (alt === best) add(a); }); buf = [];
     };
+    return { flush, put(alt, occ, a) {
+      const k = a.chain + '|' + a.num + '|' + a.ins; if (k !== cur) { flush(); cur = k; }
+      if (!alt) add(a); else if (chosen.has(k)) { if (chosen.get(k) === alt) add(a); } else buf.push([alt, isFinite(occ) ? occ : 1, a]);
+    } };
   }
   const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; // 3 × 4, row by row
   const isIdent = m => m.every((v, i) => Math.abs(v - IDENT[i]) < 1e-6);
@@ -89,7 +108,8 @@
 
   function parsePDB(text) {
     const b = new Builder(), lines = text.split(/\r?\n/), hetnam = {};
-    let compnd = '', entry = ''; const pick = AltPicker(), asm = []; let cur = null, gen = null, inApply = false;
+    const seqres = new Set(); // chain and residue code of everything in the sequences
+    let compnd = '', entry = ''; const pick = AltPicker(a => b.add(a)), asm = []; let cur = null, gen = null, inApply = false;
     for (const line of lines) {
       const rec = line.slice(0, 6);
       if (rec === 'ENDMDL') break;
@@ -107,16 +127,18 @@
         }
         continue;
       }
+      if (rec === 'SEQRES') { line.slice(19).trim().split(/\s+/).forEach(c => seqres.add(line[11].trim() + '|' + c)); continue; }
       if (rec === 'COMPND') { compnd += line.slice(10).trimEnd() + ' '; continue; }
       if (rec === 'HETNAM') { const c = line.slice(11, 14).trim(); hetnam[c] = ((hetnam[c] || '') + line.slice(15).trim()).replace(/-\s*$/, '-'); continue; }
       if (rec !== 'ATOM  ' && rec !== 'HETATM') continue;
       const num = parseInt(line.slice(22, 26), 10);
       if (isNaN(num)) continue;
-      if (!pick((line[16] || ' ').trim(), line[21], num, line[26])) continue;
-      b.add({ name: line.slice(12, 16).trim(), comp: line.slice(17, 21).trim(), chain: (line[21] || ' ').trim(),
+      const comp = line.slice(17, 21).trim(), chain = (line[21] || ' ').trim();
+      pick.put((line[16] || ' ').trim(), parseFloat(line.slice(54, 60)), { name: line.slice(12, 16).trim(), comp, chain, poly: seqres.has(chain + '|' + comp),
         num, ins: (line[26] || ' ').trim(), x: +line.slice(30, 38), y: +line.slice(38, 46), z: +line.slice(46, 54),
         el: line.slice(76, 78).trim(), b: parseFloat(line.slice(60, 66)) });
     }
+    pick.flush();
     // COMPND: MOL_ID / MOLECULE / CHAIN records give names per chain
     const desc = {}; let mol = '';
     compnd.split(';').forEach(tok => {
@@ -165,7 +187,7 @@
       }
       return vals;
     }
-    let model = null; const pick = AltPicker(), cats = {}, put = (cat, row) => (cats[cat] = cats[cat] || []).push(row);
+    let model = null; const pick = AltPicker(a => b.add(a)), cats = {}, put = (cat, row) => (cats[cat] = cats[cat] || []).push(row);
     while (i < n) {
       const tr = lines[i].trim();
       if (tr === 'loop_') {
@@ -177,8 +199,9 @@
           const f = name => fields.indexOf('_atom_site.' + name);
           const F = { grp: f('group_PDB'), el: f('type_symbol'), an: f('auth_atom_id'), lan: f('label_atom_id'), alt: f('label_alt_id'),
             comp: f('auth_comp_id'), lcomp: f('label_comp_id'), ch: f('auth_asym_id'), lch: f('label_asym_id'), ent: f('label_entity_id'),
-            num: f('auth_seq_id'), lnum: f('label_seq_id'), ins: f('pdbx_PDB_ins_code'), x: f('Cartn_x'), y: f('Cartn_y'), z: f('Cartn_z'), mdl: f('pdbx_PDB_model_num'), b: f('B_iso_or_equiv') };
+            num: f('auth_seq_id'), lnum: f('label_seq_id'), ins: f('pdbx_PDB_ins_code'), x: f('Cartn_x'), y: f('Cartn_y'), z: f('Cartn_z'), mdl: f('pdbx_PDB_model_num'), b: f('B_iso_or_equiv'), occ: f('occupancy') };
           const get = (v, a, bk) => blank(a >= 0 ? v[a] : bk >= 0 ? v[bk] : '');
+          const polymers = new Set((cats._entity || []).filter(e => e.type === 'polymer').map(e => e.id));
           let buf = [];
           while (i < n) {
             const line = lines[i], t0 = line.trim();
@@ -191,9 +214,8 @@
             if (F.mdl >= 0) { if (model === null) model = v[F.mdl]; else if (v[F.mdl] !== model) continue; }
             const num = parseInt(get(v, F.num, F.lnum), 10);
             if (isNaN(num)) continue;
-            if (!pick(get(v, F.alt), get(v, F.ch, F.lch), num, get(v, F.ins))) continue;
-            b.add({ name: get(v, F.an, F.lan), comp: get(v, F.comp, F.lcomp), chain: get(v, F.ch, F.lch), asym: get(v, F.lch, F.ch), num,
-              ins: get(v, F.ins), x: +v[F.x], y: +v[F.y], z: +v[F.z], el: get(v, F.el), entity: get(v, F.ent), b: F.b >= 0 ? parseFloat(v[F.b]) : NaN });
+            pick.put(get(v, F.alt), F.occ >= 0 ? parseFloat(v[F.occ]) : NaN, { name: get(v, F.an, F.lan), comp: get(v, F.comp, F.lcomp), chain: get(v, F.ch, F.lch), asym: get(v, F.lch, F.ch), num,
+              ins: get(v, F.ins), x: +v[F.x], y: +v[F.y], z: +v[F.z], el: get(v, F.el), entity: get(v, F.ent), poly: polymers.has(get(v, F.ent)) && !!blank(v[F.lnum] || ''), b: F.b >= 0 ? parseFloat(v[F.b]) : NaN });
           }
         } else if (WANT.has(cat)) {
           const vals = readValues(Infinity, true), names = fields.map(f => f.slice(cat.length + 1));
@@ -221,6 +243,7 @@
       i++;
     }
     (cats._entity || []).forEach(e => { entDesc[e.id] = e.pdbx_description || ''; });
+    pick.flush();
     const st = b.done(entDesc, 'mmCIF'), mats = {};
     st.entry = ((cats._entry || [])[0] || {}).id || '';
     (cats._pdbx_struct_oper_list || []).forEach(o => {
@@ -385,12 +408,20 @@
       const atoms = coarse(st, active);
       const touch = (c, set) => touching(st, atoms.get(c.id), [...set].filter(u => u !== c).flatMap(u => atoms.get(u.id)));
       const order = [...groups.values()].sort((g1, g2) => (role.get(g1[0].id) === 'binder' ? -1 : 0) - (role.get(g2[0].id) === 'binder' ? -1 : 0));
-      keep.add(order[0][0]);
-      for (const g of order.slice(1)) {
-        let best = g[0], bestN = -1;
-        for (const c of g) { const n = touch(c, keep); if (n > bestN) { bestN = n; best = c; } }
-        keep.add(best);
-      }
+      // start from the first copy, unless the molecules picked around it hardly meet (e.g. a ring of proteins on one RNA)
+      const side = (set, r) => [...set].filter(u => role.get(u.id) === r);
+      const from = seed => {
+        const set = new Set([seed]);
+        for (const g of order.slice(1)) {
+          let best = g[0], bestN = -1;
+          for (const c of g) { const n = touch(c, set); if (n > bestN) { bestN = n; best = c; } }
+          set.add(best);
+        }
+        const other = new Set(side(set, 'target'));
+        return { set, n: side(set, 'binder').reduce((s, c) => s + touch(c, other), 0) };
+      };
+      const tries = order[0].slice(0, 60).map(from), top = Math.max(...tries.map(t => t.n));
+      tries.find(t => t.n >= 0.4 * top).set.forEach(c => keep.add(c));
       // extra copies that touch the kept molecules of the other role about as much as the kept copy does
       for (const g of order) {
         if (g.length < 2) continue;
@@ -466,6 +497,35 @@
     return { pairs: out, total };
   }
 
+  // Kinds of contact, from heavy atoms only:
+  // salt bridge: opposite charges within 4.0 Å. Positive: Lys, Arg, His; negative: Asp, Glu, and the oxygens of phosphate, sulfonate
+  //   and carboxylate groups of any residue or ligand.
+  // hydrogen bond: donor and acceptor within 3.5 Å, with angles of at least 90° to the atoms bonded to each (Baker & Hubbard, 1984).
+  // hydrophobic: carbons that are bonded only to carbon (or sulfur), not of the backbone, within 4.0 Å.
+  function classifier(st) {
+    const first = new Map(), bonds = new Map(), n = st.natoms;
+    for (let a = 0; a < n; a++) { const l = first.get(st.res[a]); if (l) l.push(a); else first.set(st.res[a], [a]); }
+    const d2 = (a, b) => (st.x[a] - st.x[b]) ** 2 + (st.y[a] - st.y[b]) ** 2 + (st.z[a] - st.z[b]) ** 2;
+    const nb = a => {
+      let l = bonds.get(a); if (l) return l;
+      const r = st.res[a], ch = st.residues[r].chain; l = [];
+      for (const q of [r - 1, r, r + 1]) if (st.residues[q] && st.residues[q].chain === ch) for (const b of first.get(q) || []) {
+        const max = (st.flag[a] | st.flag[b]) & 128 ? 2.0 : 1.75; if (b !== a && d2(a, b) < max * max) l.push(b);
+      }
+      bonds.set(a, l); return l;
+    };
+    const oxy = a => (st.flag[a] & 1) && st.rad[a] < 1.54, end = a => oxy(a) && nb(a).length === 1;
+    const negative = a => (st.flag[a] & 4) || (end(a) && nb(a).some(c => { const o = nb(c).filter(oxy); return st.flag[c] & 128 ? o.length >= 3 : (st.flag[c] & 64) && o.length === 2 && o.every(end); }));
+    const open = (a, b) => nb(a).every(c => (st.x[c] - st.x[a]) * (st.x[b] - st.x[a]) + (st.y[c] - st.y[a]) * (st.y[b] - st.y[a]) + (st.z[c] - st.z[a]) * (st.z[b] - st.z[a]) <= 0);
+    const greasy = a => (st.flag[a] & 8) && nb(a).every(c => !(st.flag[c] & 1));
+    return (a, b, dd) => {
+      const fa = st.flag[a], fb = st.flag[b];
+      if (dd <= 16 && (((fa & 2) && negative(b)) || ((fb & 2) && negative(a)))) return 3;
+      if (dd <= 12.25 && (((fa & 16) && (fb & 32)) || ((fa & 32) && (fb & 16))) && open(a, b) && open(b, a)) return 2;
+      return dd <= 16 && (fa & 8) && (fb & 8) && greasy(a) && greasy(b) ? 1 : 0;
+    };
+  }
+
   // assign: [{id, role:'binder'|'target'|'ignore', name}]
   function contacts(st, assign, opt) {
     const cut = opt.cutoff || 4, r2 = cut * cut;
@@ -473,15 +533,10 @@
     if (!bA.length || !tA.length) throw new Error('Set at least one binder chain and one target chain.');
     const tAtoms = atomsOf(st, new Set(tA.map(a => a.id)), opt), bAtoms = atomsOf(st, new Set(bA.map(a => a.id)), opt);
     const grid = new Grid(st, tAtoms, Math.max(cut, 2));
-    const pairs = new Map(), key = (a, t) => st.res[a] * 4194304 + st.res[t]; let natom = 0;
+    const kind = classifier(st), pairs = new Map(), key = (a, t) => st.res[a] * 4194304 + st.res[t]; let natom = 0;
     for (const a of bAtoms) {
-      const fa = st.flag[a];
       grid.near(a, r2, (t, d2) => {
-        const ft = st.flag[t];
-        let ty = 0;
-        if (((fa & 2) && (ft & 4)) || ((fa & 4) && (ft & 2))) ty = 3;
-        else if ((fa & 1) && (ft & 1) && d2 <= 12.25) ty = 2;
-        else if ((fa & 8) && (ft & 8)) ty = 1;
+        const ty = kind(a, t, d2);
         const k = key(a, t), p = pairs.get(k);
         if (p) { p.n++; p.tm |= 1 << ty; if (d2 < p.d2) p.d2 = d2; } else pairs.set(k, { rb: st.res[a], rt: st.res[t], n: 1, tm: 1 << ty, d2 });
         natom++;

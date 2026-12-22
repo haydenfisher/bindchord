@@ -273,7 +273,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
         </div>
         </div>
         <div class="bar"><button class="pri" id="bContacts">Find contacts</button></div>
-        <p class="hint">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from distances and atom types: salt bridge (Lys/Arg to Asp/Glu or phosphate, ≤ 4 Å), H-bond (N/O ≤ 3.5 Å), hydrophobic (side-chain carbons), other. Check key interactions with PISA, PLIP or similar.</p>
+        <p class="hint">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from heavy-atom positions: salt bridge (opposite charges, ≤ 4 Å), H-bond (donor to acceptor, ≤ 3.5 Å, with a suitable angle), hydrophobic (carbon next to carbon only, ≤ 4 Å), other. Check key interactions with PISA, PLIP or similar.</p>
       </div>
     </div>
     <h3>Contact table</h3>
@@ -474,8 +474,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
 
 <div id="dropAll">Drop a structure, table, PISA or PLIP report, settings or SVG file</div>
 <div id="toast" role="status"></div>
-<script src="js/structure.js?v=1.4.0"></script>
-<script src="js/table.js?v=1.4.0"></script>
-<script src="js/app.js?v=1.4.0"></script>
+<script src="js/structure.js?v=1.5.0"></script>
+<script src="js/table.js?v=1.5.0"></script>
+<script src="js/app.js?v=1.5.0"></script>
 </body>
 </html>

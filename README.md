@@ -48,16 +48,16 @@ The **Examples from the PDB** menu (Structure section) fetches a structure from 
 
 - Contacts are heavy-atom pairs between binder and target chains within a distance cutoff (default 4.0 Å). The weight of each residue pair is its number of atom pairs.
 - **Predicted models** (AlphaFold, ColabFold, Boltz, Chai-1…): atoms below a minimum confidence (pLDDT, read from the B-factor column) can be ignored. The filter is set to 70 automatically when a file looks predicted (no experimental records, and B-factors between 0 and 100). An experimental structure that merely names a predictor, such as one solved with an AlphaFold starting model, is not filtered.
-- The first model is used, and for each residue the first alternate conformation listed. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
+- The first model is used, and for each residue the alternate conformation with the highest occupancy. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
 - When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most. Copies that only meet through a crystal contact are left out.
 - **Biological assemblies:** the *Copies* menu builds an assembly described in the file, for interfaces made by symmetry. It is used automatically when the file itself has no pair of chains (e.g. [1HHP](https://www.rcsb.org/structure/1HHP)). Symmetry copies are named as in the RCSB assembly files and PISA, e.g. `A-2`.
 - Chain roles are guessed: antibody-like chains (heavy/light chain, Fab, nanobody…) are binders; with DNA or RNA, the protein is the binder and the nucleic acid the target; for a single protein with ligands, the drug-sized ligands are binders; for a homodimer, one chain goes on each side. Names default to the molecule description in the file.
-- Small-molecule ligands get their own rows (chain·code, e.g. `A·STI`), so they can be binders or targets. Nucleotides are labelled by base, e.g. `G10`; modified residues (phosphoserine, selenomethionine…) count as residues.
+- Small-molecule ligands get their own rows (chain·code, e.g. `A·STI`), so they can be binders or targets. Nucleotides are labelled by base, e.g. `G10`; modified residues (phosphoserine, damaged bases, the GFP chromophore…) are part of their chain.
 - Copies of the same molecule that bind the same partner, such as a homodimer target or both strands of DNA, are kept together.
-- Interaction types are **approximate**, from distances and atom types only:
-  - salt bridge: Lys/Arg to Asp/Glu or a nucleotide phosphate, ≤ 4 Å
-  - H-bond: N/O pairs, ≤ 3.5 Å
-  - hydrophobic: side-chain carbons
+- Interaction types are **approximate**, from the positions of heavy atoms:
+  - salt bridge: Lys, Arg or His to Asp, Glu, or a phosphate, sulfonate or carboxylate of any residue or ligand, ≤ 4 Å. Positive groups of ligands are not recognised.
+  - H-bond: donor to acceptor ≤ 3.5 Å, with angles of at least 90° to the atoms bonded to each. In ligands, every N and O counts as both donor and acceptor.
+  - hydrophobic: carbons bonded only to carbon or sulfur, outside the backbone, ≤ 4 Å
   - other: everything else
 
   Check key interactions with PDBePISA, PLIP or similar.
@@ -76,9 +76,26 @@ The **Compare** panel puts two figures side by side, e.g. wild type and mutant, 
 
 ## Validation
 
-With the default 4.0 Å cutoff, contacts are identical to those of PISA 2.0, pair by pair and with the same atom counts, for 1BRS (36 residue pairs, 165 atom pairs) and 3HFM (41 and 168). Interface areas for the same entries are within 1 % of those from PyMOL with the same radii.
+BindChord 1.5.0 was compared with other programs on 216 PDB entries drawn at random in two sets of 108: antibody and other complexes, homo-oligomers, symmetric assemblies, ligands, DNA, RNA and cryo-EM structures. The rules for interaction types were revised on the first set; their figures below are from the second, which was not used for that.
 
-These checks are part of the automated tests, which need only Node.js:
+- **Contacts (4.0 Å), against PISA 2.0:** of the 37,037 residue pairs PISA lists in 998 distinct interfaces of 165 entries (the others have none in PISA), BindChord finds 36,967 (99.8 %). The differences come from modified residues and ligands, which PISA leaves out or joins to a chain, and from pairs at exactly 4.00 Å. Atom counts can also differ where a file contains hydrogens, which PISA counts.
+- **Interface area:** median difference 1.3 % from PISA and 0.3 % from PyMOL (largest interface of 68 entries). Larger differences occur where the programs treat modified residues or ligands differently.
+- **Interaction types, by residue pair:**
+
+  | | Compared with | Found by BindChord | Confirmed by the other program |
+  |---|---|---|---|
+  | H-bond | PISA | 79 % | 94 % |
+  | Salt bridge | PISA | 99 % | 81 % |
+  | H-bond | PLIP, proteins | 68 % | 69 % |
+  | Salt bridge | PLIP, proteins | 72 % | 84 % |
+  | Hydrophobic | PLIP, proteins | 99 % | 91 % |
+  | H-bond | PLIP, ligands | 78 % | 67 % |
+  | Salt bridge | PLIP, ligands | 62 % | 100 % |
+  | Hydrophobic | PLIP, ligands | 98 % | 81 % |
+
+  PISA and PLIP use longer distance limits for some of these, and different geometry.
+
+Automated tests cover part of this and need only Node.js:
 
 ```bash
 node --test tests/*.test.js

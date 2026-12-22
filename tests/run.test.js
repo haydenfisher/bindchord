@@ -110,3 +110,27 @@ test('PDB codes, old and extended', () => {
 test('label markup', () => {
   assert.deepEqual(T.runs('<i>h</i>Fc<sub>2</sub> <x>').map(r => [r.text, r.i, r.size]), [['h', true, 1], ['Fc', false, 1], ['2', false, 0.7], [' <x>', false, 1]]);
 });
+test('modified residues belong to their chain', () => {
+  const st = load('2BQR'); assert.ok(st.chains.every(c => !c.lig || c.comp !== 'GNE'));
+  assert.ok(cells(run(st).r).some(c => /GNE5$/.test(c.ar + ' ' + c.br) || /GNE5$/.test(c.br)));
+  const at = (rec, n, name, res, num, x) => `${rec.padEnd(6)}${String(n).padStart(5)}  ${name.padEnd(3)} ${res} A${String(num).padStart(4)}    ${x.toFixed(3).padStart(8)}   2.000   3.000  1.00 10.00           ${name[0]}  `;
+  const p = CS.parse(['SEQRES   1 A    2  ALA CRO', at('ATOM', 1, 'CA', 'ALA', 1, 0), at('HETATM', 2, 'CA1', 'CRO', 2, 4), at('HETATM', 3, 'C1', 'LIG', 9, 8)].join('\n'), 'm.pdb');
+  assert.deepEqual(p.chains.map(c => [c.id, c.nres]), [['A', 2], ['A\u00b7LIG', 1]]);
+});
+test('the copy shown is one that meets its partner', () => {
+  const { g, r } = run(load('4QVC')); assert.deepEqual(roles(g), { D: 'binder', G: 'target' }); assert.equal(r.npairs, 8); // chain A does not touch the RNA
+});
+test('the alternate location with the highest occupancy is used', () => {
+  const at = (n, alt, occ, x) => `ATOM  ${String(n).padStart(5)}  CB ${alt}SER A   1    ${x.toFixed(3).padStart(8)}   2.000   3.000  ${occ.toFixed(2)} 10.00           C  `;
+  assert.equal(CS.parse([at(1, 'A', 0.3, 1), at(2, 'B', 0.7, 9)].join('\n'), 'a.pdb').x[0], 9);
+  assert.equal(CS.parse([at(1, 'A', 0.5, 1), at(2, 'B', 0.5, 9)].join('\n'), 'a.pdb').x[0], 1);
+});
+test('kinds of contact follow their criteria', () => {
+  const of = st => { const { r } = run(st); return r.csv.split('\n').slice(1).map(l => l.split(',')); };
+  const pga = of(load('1BTM')); assert.ok(pga.some(v => /^K/.test(v[3]) && /Salt bridge/.test(v[6]))); // ligand phosphate or carboxylate
+  // for 1BRS, all salt bridges of PISA are found, and nearly all hydrogen bonds are bonds in PISA too
+  const { g, r } = run(load('1BRS')), p = T.reportContacts(T.report(read('pisa_1brs.json.gz')), g);
+  const m = x => new Map(x.csv.split('\n').slice(1).map(l => { const v = l.split(','); return [v[1] + v[3], v[6]]; })), b = m(r), q = m(p);
+  q.forEach((t, k) => { if (/Salt/.test(t)) assert.match(b.get(k), /Salt/, k); });
+  const hb = [...b].filter(e => /H-bond/.test(e[1])); assert.ok(hb.length > 5 && hb.filter(e => /H-bond|Salt/.test(q.get(e[0]))).length >= 0.85 * hb.length);
+});

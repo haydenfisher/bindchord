@@ -895,6 +895,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     all.forEach(c => { if (!c.includes('-')) { as.set(c, c); return; } let n = c.replace(/-/g, ''); while (taken.has(n)) n += 'x'; taken.add(n); as.set(c, n); });
     return { name: c => as.get(c) || c, copies: Object.entries(S.copies || {}).filter(([k]) => all.has(k)), lost: [...all].filter(c => c.includes('-') && !own(S.copies || {}, c)) };
   }
+  // PyMOL runs what follows a semicolon as a new command, even in a comment
+  const noSemi = l => (l[0] === '#' ? l.replace(/;/g, ',') : l);
   function pymolScript() {
     const X = scriptData(); if (!X) return null;
     const Z = sceneChains(X);
@@ -933,7 +935,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     groups.forEach((list, c) => L.push(`color ${cname(c)}, ${resSel(list)}`));
     if (X.mark && X.tres.some(e => e.shared)) L.push(`select shared_contacts, ${resSel(X.tres.filter(e => e.shared))}`);
     L.push('show sticks, (binder_contacts or target_contacts) and not (polymer.protein and name N+C+O)', 'util.cnc("binder_contacts or target_contacts")', 'deselect', 'orient target_contacts');
-    return L.join('\n') + '\n';
+    return L.map(noSemi).join('\n') + '\n';
   }
   function chimeraxScript() {
     const X = scriptData(); if (!X) return null;
@@ -944,7 +946,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     function polyCh(m) { const p = [...m].filter(([, e]) => e.poly).map(([ch]) => ch); return p.length ? ['/' + p.join(',')] : []; }
     const resSel = list => {
       const byCh = new Map(), het = [];
-      sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`${r.ch ? '/' + r.ch : ''}:${r.num}&:${r.rn}`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(r.num); });
+      sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`(${r.ch ? '/' + r.ch : ''}:${r.num}&:${r.rn})`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(r.num); });
       return [...[...byCh].map(([ch, ns]) => `${ch ? '/' + ch : ''}:${ns.join(',')}`), ...het].join(' | ');
     };
     const code = S.pdb, L = [];
@@ -968,7 +970,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const both = [bS && 'binder_contacts', tS && 'target_contacts'].filter(Boolean).join(' | ');
     if (both) L.push(`show (${both}) & (sidechain | ~protein) atoms`, 'style stick', `color (${both}) byhetero`);
     if (tS) L.push('view target_contacts');
-    return L.join('\n') + '\n';
+    return L.map(noSemi).join('\n') + '\n';
   }
   $('bPml').addEventListener('click', () => { const t = pymolScript(); if (t) saveFile(baseName() + '_contacts.pml', new Blob([t], { type: 'text/plain' })); });
   $('bCxc').addEventListener('click', () => { const t = chimeraxScript(); if (t) saveFile(baseName() + '_contacts.cxc', new Blob([t], { type: 'text/plain' })); });
