@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<pdb_interfaces><status>Ok</status><pdb_entry><pdb_code>test</pdb_code>
+<interface><id>1</id><int_area>512.5</int_area>
+<h-bonds><n_bonds>1</n_bonds><bond><chain-1>H</chain-1><res-1>TYR</res-1><seqnum-1>100</seqnum-1><inscode-1>A</inscode-1><atname-1> OH </atname-1><chain-2>A</chain-2><res-2>ASP</res-2><seqnum-2>52</seqnum-2><inscode-2/><atname-2> OD1</atname-2><dist>2.71</dist></bond></h-bonds>
+<salt-bridges><n_bonds>2</n_bonds><bond><chain-1>H</chain-1><res-1>ARG</res-1><seqnum-1>98</seqnum-1><inscode-1/><atname-1> NH1</atname-1><chain-2>A</chain-2><res-2>GLU</res-2><seqnum-2>55</seqnum-2><inscode-2/><atname-2> OE1</atname-2><dist>2.9</dist></bond><bond><chain-1>H</chain-1><res-1>ARG</res-1><seqnum-1>98</seqnum-1><inscode-1/><atname-1> NH2</atname-1><chain-2>A</chain-2><res-2>GLU</res-2><seqnum-2>55</seqnum-2><inscode-2/><atname-2> OE2</atname-2><dist>3.1</dist></bond></salt-bridges>
+<molecule><id>1</id><chain_id>H</chain_id></molecule><molecule><id>2</id><chain_id>A</chain_id></molecule></interface>
+</pdb_entry></pdb_interfaces>

@@ -23,9 +23,9 @@ The example data above are synthetic. Real examples can be loaded from the PDB i
 
 Or download the repository and open `index.html` in a browser.
 
-Everything runs in your browser. Structures and contact tables are never uploaded anywhere, so it is safe to use with unpublished structures.
+Everything runs in your browser. Structures and contact tables are never uploaded anywhere, so it is safe to use with unpublished structures. Only PDB codes you ask for are sent, to RCSB and (for PISA contacts) PDBe.
 
-1. Drop a **PDB or mmCIF file** on the page (gzipped is fine), type a PDB code to fetch it from RCSB, or paste a contact table.
+1. Drop a **PDB or mmCIF file** on the page (gzipped is fine), type a PDB code to fetch it from RCSB, or paste a contact table. PISA and PLIP reports can be dropped too.
 2. Check which chains are binders and which are targets. Chains with the same name are merged, e.g. a Fab's heavy and light chains.
 3. Choose how each molecule is drawn: as one sector of adjustable width, or as its residues. Click any sector or label in the figure to edit it in place.
 4. Adjust the layout, colours, labels and filters.
@@ -47,10 +47,11 @@ The **Examples from the PDB** menu (Structure section) fetches a structure from 
 ## Contacts from a structure
 
 - Contacts are heavy-atom pairs between binder and target chains within a distance cutoff (default 4.0 Å). The weight of each residue pair is its number of atom pairs.
-- **Predicted models** (AlphaFold, ColabFold, Boltz, Chai-1…): atoms below a minimum confidence (pLDDT, read from the B-factor column) can be ignored. The filter is set to 70 automatically when a file looks predicted (a predictor named in the header, or no experimental records and B-factors between 0 and 100); set it to off for experimental structures.
-- The first model and the first alternate conformation are used. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
-- When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most.
-- Chain roles are guessed: antibody-like chains (heavy/light chain, Fab, nanobody…) are binders; with DNA or RNA, the protein is the binder and the nucleic acid the target; for a single protein with ligands, the drug-sized ligands are binders. Names default to the molecule description in the file.
+- **Predicted models** (AlphaFold, ColabFold, Boltz, Chai-1…): atoms below a minimum confidence (pLDDT, read from the B-factor column) can be ignored. The filter is set to 70 automatically when a file looks predicted (no experimental records, and B-factors between 0 and 100). An experimental structure that merely names a predictor, such as one solved with an AlphaFold starting model, is not filtered.
+- The first model is used, and for each residue the first alternate conformation listed. Hydrogens are ignored. Waters and common crystallisation additives (PEG, glycerol, sulphate, ions…) are excluded unless you include them; glycans and other ligands are kept.
+- When a file holds several copies of the complex, one copy is selected automatically: the chains of each molecule that touch each other most. Copies that only meet through a crystal contact are left out.
+- **Biological assemblies:** the *Copies* menu builds an assembly described in the file, for interfaces made by symmetry. It is used automatically when the file itself has no pair of chains (e.g. [1HHP](https://www.rcsb.org/structure/1HHP)). Symmetry copies are named as in the RCSB assembly files and PISA, e.g. `A-2`.
+- Chain roles are guessed: antibody-like chains (heavy/light chain, Fab, nanobody…) are binders; with DNA or RNA, the protein is the binder and the nucleic acid the target; for a single protein with ligands, the drug-sized ligands are binders; for a homodimer, one chain goes on each side. Names default to the molecule description in the file.
 - Small-molecule ligands get their own rows (chain·code, e.g. `A·STI`), so they can be binders or targets. Nucleotides are labelled by base, e.g. `G10`; modified residues (phosphoserine, selenomethionine…) count as residues.
 - Copies of the same molecule that bind the same partner, such as a homodimer target or both strands of DNA, are kept together.
 - Interaction types are **approximate**, from distances and atom types only:
@@ -60,7 +61,28 @@ The **Examples from the PDB** menu (Structure section) fetches a structure from 
   - other: everything else
 
   Check key interactions with PDBePISA, PLIP or similar.
+- **Buried area:** solvent-accessible area (Shrake–Rupley, 1.4 Å probe) that each side loses in the complex, shared out over residue pairs by giving every buried surface point to the atom that covers it most closely. The value of a pair is the sum of both sides. Choose *Buried area* as the weight in the Ribbons panel to draw it. Pairs without atoms within the cutoff are not listed, so the pairs add up to less than the whole interface (84 % for 1BRS).
 - The contact table is filled in from the structure. Besides the columns that draw the figure, it records all interaction types found, the minimum distance, and the chain and residue name of both residues; these feed the supplementary table and the PyMOL/ChimeraX scripts.
+
+## Contacts from PISA and PLIP
+
+- **PISA by PDB code:** after fetching a PDB entry, set *Contacts from* to PISA to use the analysis published by [PDBe](https://www.ebi.ac.uk/pdbe/pisa/), with the same chain roles and names.
+- **PISA files:** drop the JSON of the PDBe service (`https://www.ebi.ac.uk/pdbe/api/pisa/interfaces/1brs/1`) or the XML of the older server and CCP4. The XML lists only hydrogen bonds, salt bridges, disulfides and covalent bonds.
+- **PLIP files:** drop the XML report. All its interaction types are kept, including π-stacking, π-cation, halogen bonds, water bridges and metal contacts.
+
+## Comparing two structures
+
+The **Compare** panel puts two figures side by side, e.g. wild type and mutant, or a model and a crystal structure. Make the first figure, keep it on the left, then load the second. Residues of both take the same place in both circles, contacts found in both can be greyed out, and a comparison table can be saved as CSV. Molecules are matched by name and residues by label, so give the same molecules the same names.
+
+## Validation
+
+With the default 4.0 Å cutoff, contacts are identical to those of PISA 2.0, pair by pair and with the same atom counts, for 1BRS (36 residue pairs, 165 atom pairs) and 3HFM (41 and 168). Interface areas for the same entries are within 1 % of those from PyMOL with the same radii.
+
+These checks are part of the automated tests, which need only Node.js:
+
+```bash
+node --test tests/*.test.js
+```
 
 ## Contact table format
 
@@ -86,6 +108,8 @@ Nb-A,R52,Receptor,E48,5,Salt bridge
 - Residue labels are read as an optional chain prefix, a residue name, a number and an optional insertion code, so antibody numbering such as `H:Y100A` sorts correctly.
 - An adjacency matrix also works (binders across the top, residues down the side), as used by R's `chordDiagram`.
 - Repeated rows are summed.
+- Decimal commas are read when columns are separated by semicolons, tabs or spaces. Rows without a binder or residue, and weights that are not numbers, are reported under the table.
+- `ARG-52` is read as residue 52; `G-1` as residue −1.
 
 See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 
@@ -99,8 +123,8 @@ See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 - **Filters:** hide ribbons below a weight, or hide interaction types
 - **Shared residues:** mark residues contacted by more than one molecule on the other side (e.g. overlapping epitopes) with a dot and/or bold label
 - **Crowded figures:** when residues are too close for their labels, labels shrink to fit (to 60 % at most) and the rest are skipped, keeping shared residues; or choose shrink only, skip only, or neither
-- **PyMOL and ChimeraX scripts:** colour the same contacts on the 3D structure: molecules in their sector colours, contact residues as sticks, target residues in the colour of the binder that contacts them (shared residues in the mark colour when marking is on). For a PDB entry the script fetches the structure itself
-- **Supplementary table:** one row per residue pair with chains, residue names (e.g. Arg52), atom contacts, minimum distance and interaction types; as CSV, or copied as a formatted table that pastes into Word or Excel
+- **PyMOL and ChimeraX scripts:** colour the same contacts on the 3D structure: molecules in their sector colours, contact residues as sticks, target residues in the colour of the binder that contacts them (shared residues in the mark colour when marking is on). For a PDB entry the script fetches the structure itself, and it rebuilds symmetry copies when an assembly is used
+- **Supplementary table:** one row per residue pair with chains, residue names (e.g. Arg52), atom contacts, minimum distance, buried area and interaction types; as CSV, or copied as a formatted table that pastes into Word or Excel
 - **Print size:** set the printed width in mm; the status bar reports the printed font sizes in pt, a Print size view shows the figure at that width, and PNGs carry their dpi
 - **Re-editable exports:** each SVG carries its settings, so dropping it back on the page restores the figure for editing
 - **Palettes:** colour-blind-safe presets (Okabe–Ito, Tol bright)
@@ -109,7 +133,7 @@ See [`examples/example_contacts.csv`](examples/example_contacts.csv).
 
 ## Hosting
 
-The tool is a static page (`index.html` and the `js/` folder) with no build step. It makes no requests to other sites, except the optional fetch from RCSB (PDB codes and the examples).
+The tool is a static page (`index.html` and the `js/` folder) with no build step. It makes no requests to other sites, except the optional fetches from RCSB (PDB codes and the examples) and PDBe (PISA contacts).
 
 To host it on GitHub Pages: push this repository to GitHub, then go to **Settings → Pages**, choose **Deploy from a branch**, pick `main` and `/ (root)`, and save. The page appears at `https://<username>.github.io/<repository>/`.
 

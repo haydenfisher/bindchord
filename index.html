@@ -14,6 +14,7 @@ try{if(new Date().getMonth()===11&&localStorage.getItem("chord-map-xmas")!=="off
 :root{color-scheme:light;--bg:#f4f5f7;--panel:#ffffff;--ink:#16191d;--mute:#5b6470;--line:#e3e6eb;--soft:#f1f3f6;--acc:#2f5bd3;--accTint:#eaf0fd;--onAcc:#ffffff;--err:#b42318;--errBg:#fdecea;--dash:#b9c2cf;--shadow:0 1px 3px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.07)}
 :root[data-theme=dark]{color-scheme:dark;--bg:#0f1217;--panel:#171b22;--ink:#e7e9ee;--mute:#9aa2b1;--line:#2a303b;--soft:#212631;--acc:#8aa9f2;--accTint:#1e2a47;--onAcc:#0f1217;--err:#f97066;--errBg:#3a1d1b;--dash:#4a5262}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none !important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;height:100dvh;overflow:hidden;
   display:grid;grid-template-columns:72px 344px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) 32px;grid-template-areas:"top top top" "rail panel stage" "status status status"}
@@ -49,7 +50,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc);margin:0}
 
 /* rail and panel */
 .rail{grid-area:rail;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;overflow:auto}
-.rail button{flex-direction:column;gap:3px;width:64px;min-height:54px;padding:4px 0;border:0;background:none;font-size:11px;font-weight:500;color:var(--mute);border-radius:10px}
+.rail button{flex-direction:column;gap:3px;width:64px;min-height:52px;padding:4px 0;border:0;background:none;font-size:11px;font-weight:500;color:var(--mute);border-radius:10px}
 .rail button svg{width:30px;height:26px;padding:4px 6px;border-radius:7px;box-sizing:border-box}
 .rail button[aria-selected=true]{color:var(--acc);font-weight:650}
 .rail button[aria-selected=true] svg{background:var(--accTint)}
@@ -234,6 +235,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
   <button role="tab" data-p="layout" aria-controls="p-layout"><svg class="i" viewBox="0 0 24 24"><path d="M5.6 18.4A9 9 0 1 1 18.4 18.4"/><path d="M12 12 8 7"/></svg>Layout</button>
   <button role="tab" data-p="rib" aria-controls="p-rib"><svg class="i" viewBox="0 0 24 24"><path d="M4 6c6 0 10 12 16 12M4 18c6 0 10-12 16-12"/></svg>Ribbons</button>
   <button role="tab" data-p="lab" aria-controls="p-lab"><svg class="i" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>Labels</button>
+  <button role="tab" data-p="cmp" aria-controls="p-cmp"><svg class="i" viewBox="0 0 24 24"><circle cx="7" cy="12" r="4.5"/><circle cx="17" cy="12" r="4.5"/></svg>Compare</button>
   <button role="tab" data-p="export" aria-controls="p-export"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Export</button>
 </nav>
 
@@ -243,21 +245,24 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
     <p>Read contacts from a structure, or edit the contact table directly.</p>
     <h3>Structure</h3>
     <div class="sec" id="secStruct">
-      <div class="drop">Drop a .pdb or .cif file anywhere (.gz is fine)
+      <div class="drop">Drop a .pdb or .cif file, or a PISA or PLIP report, anywhere (.gz is fine)
         <label class="btn" for="stFile">Choose file…</label>
-        <input type="file" id="stFile" accept=".pdb,.ent,.cif,.mmcif,.gz" hidden></div>
+        <input type="file" id="stFile" accept=".pdb,.ent,.cif,.mmcif,.gz,.xml,.json" hidden></div>
       <div class="bar" style="flex-wrap:nowrap">
-        <input type="text" id="pdbId" placeholder="PDB code, e.g. 6YAX" maxlength="4" aria-label="PDB code" spellcheck="false">
+        <input type="text" id="pdbId" placeholder="PDB code, e.g. 6YAX" maxlength="12" aria-label="PDB code" spellcheck="false">
         <button id="bFetch">Fetch</button>
       </div>
       <select id="pdbExSel" aria-label="Load an example structure from the PDB"></select>
       <p class="status" id="stStatus"></p>
       <div id="stPanel" class="sec" hidden>
+        <div class="row2" id="asmRow" hidden><label class="lab" for="asmSel">Copies</label><select id="asmSel"></select></div>
         <table>
           <thead><tr><th>Chain</th><th>Role</th><th>Name (same name merges)</th></tr></thead>
           <tbody id="chainTable"></tbody>
         </table>
         <p class="hint">Ligands get their own rows (chain·code). If the file holds several copies of the complex, one is kept; copies binding the same partner (homodimers, both DNA strands) are kept together.</p>
+        <div class="row2" id="srcRow" hidden><label class="lab" for="srcSel">Contacts from</label><select id="srcSel"><option value="own">BindChord, by distance</option><option value="pisa">PISA (fetched from PDBe)</option></select></div>
+        <div id="stOwn" class="sec">
         <div class="row"><label for="cutoff">Distance cutoff</label><input type="range" id="cutoff" min="3" max="6" step="0.1" value="4"><output id="o-cutoff">4.0 Å</output></div>
         <div class="row"><label for="minConf">Min. confidence</label><input type="range" id="minConf" min="0" max="95" step="5" value="0"><output id="o-minConf">off</output></div>
         <p class="hint" id="confHint">For predicted models (AlphaFold, Boltz, Chai…): ignore atoms with pLDDT below this value. Set automatically when a file looks predicted.</p>
@@ -266,6 +271,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
           <label class="chk"><input type="checkbox" id="optWater"> Waters</label>
           <label class="chk"><input type="checkbox" id="optAdd"> Additives (PEG, ions…)</label>
         </div>
+        </div>
         <div class="bar"><button class="pri" id="bContacts">Find contacts</button></div>
         <p class="hint">Contacts are heavy-atom pairs within the cutoff. Types are approximate, from distances and atom types: salt bridge (Lys/Arg to Asp/Glu or phosphate, ≤ 4 Å), H-bond (N/O ≤ 3.5 Å), hydrophobic (side-chain carbons), other. Check key interactions with PISA, PLIP or similar.</p>
       </div>
@@ -273,7 +279,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
     <h3>Contact table</h3>
     <div class="sec">
       <p class="hint">One contact per row: <code>binder</code>, <code>residue</code>, and optionally <code>target</code>, <code>binder_residue</code>, <code>weight</code>, <code>type</code>. A matrix (binders across, residues down) also works.</p>
-      <textarea id="data" spellcheck="false" aria-label="Contact table"></textarea>
+      <textarea id="data" spellcheck="false" aria-label="Contact table" aria-describedby="dataNote"></textarea>
+      <p class="status err" id="dataNote"></p>
       <div class="bar">
         <label class="btn" for="file">Load table…</label>
         <input type="file" id="file" accept=".csv,.tsv,.txt,.dat" hidden>
@@ -328,6 +335,8 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
         <select id="c-colorBy"><option value="binder">Top molecule</option><option value="target">Bottom molecule</option><option value="group">Bottom residue group</option><option value="type">Interaction type</option><option value="single">Single colour</option></select></div>
       <div class="row2"><span class="lab">Width</span>
         <select id="c-weightMode"><option value="equal">Equal share per residue</option><option value="weight">Proportional to weight</option></select></div>
+      <div class="row2"><label class="lab" for="c-weightCol">Weight</label>
+        <select id="c-weightCol"><option value="contacts">Contacts, or the table's weight</option><option value="area">Buried area (Å²)</option></select></div>
       <div class="row"><label for="c-single">Single colour</label><input type="color" id="c-single"><span></span></div>
       <div class="row2"><span class="lab">Type colours</span><input type="text" id="c-typeColors" spellcheck="false" aria-label="Type colours"></div>
       <p class="hint">Comma-separated, in the order salt bridge, H-bond, hydrophobic, other, then any other types.</p>
@@ -354,6 +363,24 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
     </div>
   </section>
 
+  <section class="pane" id="p-cmp" role="tabpanel" hidden>
+    <h2>Compare</h2>
+    <p>Two structures or tables side by side, e.g. wild type and mutant, or a model and a crystal structure.</p>
+    <div class="sec" id="cmpOff">
+      <p class="hint">1. Make the first figure. 2. Keep it as the left one. 3. Load the second structure or table: it is drawn on the right. Molecules are matched by name and residues by label, so give the same molecules the same names.</p>
+      <div class="bar"><button class="pri" id="bCmpSet">Keep this figure on the left</button></div>
+    </div>
+    <div class="sec" id="cmpOn" hidden>
+      <div class="row2"><label class="lab" for="cmpLeft">Left title</label><input type="text" id="cmpLeft" spellcheck="false"></div>
+      <div class="row2"><label class="lab" for="c-cmpTitle">Right title</label><input type="text" id="c-cmpTitle" spellcheck="false"></div>
+      <p class="status" id="cmpNote" role="status"></p>
+      <label class="chk"><input type="checkbox" id="c-cmpAlign"> Same residues in both, at the same place</label>
+      <label class="chk"><input type="checkbox" id="c-cmpFade"> Grey out the contacts found in both</label>
+      <p class="hint">Colours, labels and layout apply to both figures. The contact table, 3D scripts and supplementary table are those of the right figure.</p>
+      <div class="bar"><button id="bCmpCsv">Comparison table (CSV)</button><button id="bCmpSwap">Swap sides</button><button id="bCmpEnd">Stop comparing</button></div>
+    </div>
+  </section>
+
   <section class="pane" id="p-export" role="tabpanel" hidden>
     <h2>Export</h2>
     <p>Size the figure for print, then download.</p>
@@ -367,7 +394,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
       <div class="bar"><button id="bPml">PyMOL script</button><button id="bCxc">ChimeraX script</button></div>
       <p class="hint">Scripts colour the same residues on the 3D structure: molecules in their sector colours, contact residues as sticks, target residues in the colour of the binder that contacts them (shared residues in the mark colour, if marked).</p>
       <div class="bar"><button id="bSupp">Supplementary table (CSV)</button><button id="bSuppCopy">Copy table</button></div>
-      <p class="hint">One row per residue pair, with residue names, atom contacts, minimum distance and interaction types. <b>Copy table</b> pastes as a formatted table into Word or Excel.</p>
+      <p class="hint">One row per residue pair, with residue names, atom contacts, minimum distance, buried area and interaction types. <b>Copy table</b> pastes as a formatted table into Word or Excel.</p>
       <h3>Settings</h3>
       <div class="bar">
         <button id="bSave">Save settings</button>
@@ -408,7 +435,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
       <div class="way dz">
         <svg class="i" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
         <h2>Drop a structure</h2>
-        <p>PDB or mmCIF, gzipped is fine. Chains, ligands, DNA and RNA are recognised.</p>
+        <p>PDB or mmCIF, gzipped is fine. Chains, ligands, DNA and RNA are recognised. PISA and PLIP reports work too.</p>
         <div class="bar"><label class="btn" for="stFile">Choose file…</label></div>
       </div>
       <div class="way">
@@ -416,7 +443,7 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
         <h2>Fetch from the PDB</h2>
         <p>Type a four-character code and the contacts are found for you.</p>
         <form class="bar" id="startFetch" style="flex-wrap:nowrap">
-          <input type="text" id="startPdb" placeholder="e.g. 6YAX" maxlength="4" aria-label="PDB code" spellcheck="false">
+          <input type="text" id="startPdb" placeholder="e.g. 6YAX" maxlength="12" aria-label="PDB code" spellcheck="false">
           <button class="pri" type="submit">Fetch</button>
         </form>
       </div>
@@ -445,9 +472,10 @@ td button.ico{width:26px;min-height:26px;font-size:12px}
   <div class="acts"><button class="sm" id="popL">Move earlier</button><button class="sm" id="popR">Move later</button></div>
 </div>
 
-<div id="dropAll">Drop a structure, table, settings or SVG file</div>
+<div id="dropAll">Drop a structure, table, PISA or PLIP report, settings or SVG file</div>
 <div id="toast" role="status"></div>
-<script src="js/structure.js?v=1.3.1"></script>
-<script src="js/app.js?v=1.3.1"></script>
+<script src="js/structure.js?v=1.4.0"></script>
+<script src="js/table.js?v=1.4.0"></script>
+<script src="js/app.js?v=1.4.0"></script>
 </body>
 </html>

@@ -6,13 +6,20 @@
   const uniq = a => [...new Set(a)];
   const sum = a => a.reduce((s, v) => s + v, 0);
   const mod = x => ((x % 360) + 360) % 360;
-  const isNum = s => s !== '' && s != null && !isNaN(+s);
+  const T = window.ChordTable, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const rich = s => esc(s)
-    .replace(/&lt;i&gt;(.*?)&lt;\/i&gt;/g, '<tspan font-style="italic">$1</tspan>')
-    .replace(/&lt;b&gt;(.*?)&lt;\/b&gt;/g, '<tspan font-weight="bold">$1</tspan>')
-    .replace(/&lt;sub&gt;(.*?)&lt;\/sub&gt;/g, '<tspan baseline-shift="sub" font-size="70%">$1</tspan>')
-    .replace(/&lt;sup&gt;(.*?)&lt;\/sup&gt;/g, '<tspan baseline-shift="super" font-size="70%">$1</tspan>');
+  // Label markup as tspans. Baselines are moved with dy rather than dominant-baseline and baseline-shift, which Illustrator
+  // and some browsers ignore: labels would sit too high there.
+  const MID = 0.35; // from the middle of the letters down to the baseline, in font sizes
+  const rich = (s, size) => {
+    let at = 0;
+    return T.runs(s).map(u => {
+      const dy = (u.shift - at) * size; at = u.shift;
+      const a = (u.i ? ' font-style="italic"' : '') + (u.b ? ' font-weight="bold"' : '') + (u.size !== 1 ? ` font-size="${+(u.size * size).toFixed(2)}"` : '') + (Math.abs(dy) > 1e-6 ? ` dy="${+dy.toFixed(2)}"` : '');
+      return a ? `<tspan${a}>${esc(u.text)}</tspan>` : esc(u.text);
+    }).join('');
+  };
+  const plain = s => T.runs(s).map(u => u.text).join('');
 
   // ---------- examples (synthetic) ----------
   const EX1 = `binder,residue,contacts,type
@@ -98,7 +105,6 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     festive: ['#c8102e', '#1e7d4f', '#d4a017', '#7a1f3d', '#2e9e6a', '#b5651d', '#0b5d3b', '#e05a47']
   };
   const TGREY = ['#9a9a9a', '#b9a77c', '#7f9fb5', '#a88fb0'];
-  const DEFAULT_TARGET = 'Target protein';
   const KNOWN_TYPES = ['salt bridge', 'h-bond', 'hydrophobic', 'other']; // types found from structures: fixed colour slots
 
   const DEF = Object.assign({
@@ -108,17 +114,16 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     minW: 0, hiddenTypes: [], chainPrefix: true, overlapColor: '#c1121f',
     font: 'Arial, Helvetica, sans-serif', resFont: 12, binFont: 12, nameFont: 16, titleFont: 20,
     labelPad: 5, titlePad: 10, labelColor: '#222222', titleColor: '#5a5a5a', showNames: true, labelFit: 'auto',
-    widthMM: 89, dpi: '600', transparent: false
+    widthMM: 89, dpi: '600', transparent: false,
+    weightCol: 'contacts', src: '', pdb: '', cmpAlign: true, cmpFade: true, cmpTitle: ''
   }, clone(EXAMPLES[1]));
 
   const KEY = 'chord-map-v3';
-  let S = clone(DEF);
+  // S.src: where the data came from; S.pdb: its PDB code, only when the structure really is that entry;
+  // S.copies: symmetry copies of chains in the figure; S.cmp: the other table when two are compared
+  let S = Object.assign(clone(DEF), { chains: {}, copies: {}, cmp: null });
   let firstVisit = false;
   try { firstVisit = !localStorage.getItem(KEY); } catch (e) {}
-  let srcName = '';
-  try { srcName = localStorage.getItem(KEY + '-src') || ''; } catch (e) {}
-  function setSrc(n) { srcName = String(n || '').replace(/^.*[\\/]/, ''); try { localStorage.setItem(KEY + '-src', srcName); } catch (e) {} }
-  try { const st = JSON.parse(localStorage.getItem(KEY)); if (st) S = Object.assign(clone(DEF), st); } catch (e) {}
 
   // ---------- controls ----------
   const LAYOUT = [['radius', 'Circle radius', 80, 400, 5, ''], ['track', 'Track thickness', 2, 40, 1, ''], ['sideGap', 'Gap top–bottom', 0, 90, 1, '°'],
@@ -133,53 +138,24 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('labSec').insertAdjacentHTML('beforeend', LAB.map(rowHTML).join(''));
   const UNITS = Object.fromEntries([...LAYOUT, ...RIB, ...LAB].map(r => [r[0], r[5]]).concat([['binderWidth', '×'], ['minW', ''], ['widthMM', ' mm']]));
   const SLIDERS = Object.keys(UNITS);
-  const PLAIN = ['topDir', 'botDir', 'colorBy', 'weightMode', 'single', 'typeColors', 'font', 'labelColor', 'titleColor', 'topTitle', 'botTitle', 'overlap', 'overlapColor', 'dpi', 'labelFit'];
-  const CHECKS = ['transparent', 'showNames', 'chainPrefix'];
+  const PLAIN = ['topDir', 'botDir', 'colorBy', 'weightMode', 'single', 'typeColors', 'font', 'labelColor', 'titleColor', 'topTitle', 'botTitle', 'overlap', 'overlapColor', 'dpi', 'labelFit', 'weightCol', 'cmpTitle'];
+  const CHECKS = ['transparent', 'showNames', 'chainPrefix', 'cmpAlign', 'cmpFade'];
+  const SPEC = { def: DEF, colors: ['single', 'overlapColor', 'labelColor', 'titleColor'],
+    range: Object.fromEntries(SLIDERS.map(k => [k, k === 'minW' ? [0, Infinity] : [+$('c-' + k).min, +$('c-' + k).max]])),
+    options: Object.fromEntries(PLAIN.filter(k => $('c-' + k).tagName === 'SELECT').map(k => [k, [...$('c-' + k).options].map(o => o.value)])) };
+  const clean = o => T.cleanSettings(o, SPEC);
+  try {
+    const st = JSON.parse(localStorage.getItem(KEY));
+    if (st) {
+      if (st.src === undefined) { // saved by a version before 1.4
+        st.src = localStorage.getItem(KEY + '-src') || '';
+        const m = /^([0-9]\w{3})\.cif$/i.exec(st.src); if (m && /binder_chain/.test(String(st.data).split('\n')[0])) st.pdb = m[1].toUpperCase();
+      }
+      S = clean(st);
+    }
+  } catch (e) {}
 
-  // ---------- parsing ----------
-  function splitCSV(line, d) {
-    if (line.indexOf('"') < 0) return line.split(d);
-    const out = []; let cur = '', q = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-      else if (ch === '"') q = true; else if (ch === d) { out.push(cur); cur = ''; } else cur += ch;
-    }
-    out.push(cur); return out;
-  }
-  function parseData(text) {
-    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && l[0] !== '#');
-    if (!lines.length) return { error: 'No data yet: drop a structure file or paste a contact table.' };
-    const d = lines[0].includes('\t') ? '\t' : lines[0].includes(',') ? ',' : lines[0].includes(';') ? ';' : null;
-    const rows = lines.map(l => (d ? splitCSV(l, d) : l.split(/\s+/)).map(s => s.trim()));
-    const h = rows[0].map(x => x.toLowerCase().replace(/[\s-]+/g, '_'));
-    const col = re => h.findIndex(x => re.test(x));
-    const ci = { a: col(/^(binder|source|partner|ligand|antibody|fab|nanobody|molecule_?a|chain_?a|entity_?a)$/), ar: col(/^(binder_?res(idue)?|paratope|res(idue)?_?a)$/),
-      b: col(/^(target|target_?protein|antigen|protein|receptor|molecule_?b|chain_?b|entity_?b)$/), br: col(/^(residue|res|target_?res(idue)?|epitope|position|res(idue)?_?b)$/),
-      w: col(/^(weight|value|count|contacts?|n_?contacts|atoms|bsa|area|score|n)$/), t: col(/^(type|interaction|class|kind)$/) };
-    const out = [];
-    const W = v => (isNum(v) ? +v : 1);
-    if (ci.a >= 0 && (ci.br >= 0 || ci.b >= 0)) {
-      rows.slice(1).forEach(r => {
-        const a = r[ci.a]; if (!a) return;
-        const br = ci.br >= 0 ? r[ci.br] || '' : '', b = ci.b >= 0 ? r[ci.b] || DEFAULT_TARGET : DEFAULT_TARGET;
-        if (!br && ci.b < 0) return;
-        out.push({ a, ar: ci.ar >= 0 ? r[ci.ar] || '' : '', b, br, w: ci.w >= 0 ? W(r[ci.w]) : 1, t: ci.t >= 0 ? r[ci.t] || '' : '', x: r });
-      });
-    } else if (rows.length > 1 && rows[0].length > 2 && rows.slice(1).every(r => r.slice(1).every(c => c === '' || isNum(c)))) {
-      const cols = rows[0].slice(1), rl = rows.slice(1).map(r => r[0]), down = rl.length >= cols.length;
-      rows.slice(1).forEach((r, i) => r.slice(1).forEach((c, j) => {
-        if (isNum(c) && +c > 0) out.push(down ? { a: cols[j], ar: '', b: DEFAULT_TARGET, br: rl[i], w: +c, t: '' } : { a: rl[i], ar: '', b: DEFAULT_TARGET, br: cols[j], w: +c, t: '' });
-      }));
-    } else {
-      const body = /^(binder|residue)/.test(h[0]) ? rows.slice(1) : rows;
-      body.forEach(r => { if (r.length >= 2 && r[0] && r[1]) out.push({ a: r[0], ar: '', b: DEFAULT_TARGET, br: r[1], w: W(r[2]), t: r[3] || '' }); });
-    }
-    if (!out.length) return { error: 'Could not read any contacts. Expected columns: binder, residue (and optional target, binder_residue, weight, type).' };
-    return { rows: out, h };
-  }
-  const RE_RES = /^(?:([^:]+):)?(.*?)(-?\d+)([A-Za-z]?)$/;
-  function resInfo(lab) { const m = RE_RES.exec(lab); return m ? { ch: m[1] || '', num: +m[3], ins: m[4] || '' } : { ch: '', num: NaN, ins: '' }; }
+  const parseData = text => T.parse(text, { area: S.weightCol === 'area' }), resInfo = T.resInfo;
   const cmpRes = (x, y) => x.info.ch.localeCompare(y.info.ch, undefined, { numeric: true }) || (isNaN(x.info.num) - isNaN(y.info.num)) ||
     (x.info.num - y.info.num) || x.info.ins.localeCompare(y.info.ins) || x.lab.localeCompare(y.lab, undefined, { numeric: true });
   function parseGroups(text) {
@@ -193,41 +169,48 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   // ---------- model ----------
   function reconcile(side, names, defColor, defExp) {
     S.order[side] = S.order[side].filter(n => names.includes(n)).concat(names.filter(n => !S.order[side].includes(n)));
-    S.order[side].forEach((n, i) => { if (!S.ents[n]) S.ents[n] = { color: defColor[i % defColor.length], exp: defExp, label: '' }; });
+    S.order[side].forEach((n, i) => { if (!own(S.ents, n)) S.ents[n] = { color: defColor[i % defColor.length], exp: defExp, label: '' }; });
   }
-  function buildModel() {
-    const D = parseData(S.data);
+  // Model of one circle. other: the table it is compared with; with `align`, the residues of both tables get a place,
+  // so the same residue sits at the same angle in both circles.
+  function buildModel(text, other, align) {
+    const D = parseData(text);
     if (D.error) return D;
-    const rows = D.rows;
+    const rows = D.rows, oRows = (other && other.rows) || [], every = align ? rows.concat(oRows) : rows;
     S.order = S.order || { top: [], bottom: [] };
-    const topN = uniq(rows.map(r => r.a)), botN = uniq(rows.map(r => r.b));
-    reconcile('top', topN, PAL.default, false);
-    reconcile('bottom', botN, TGREY, true);
+    reconcile('top', uniq(rows.concat(oRows).map(r => r.a)), PAL.default, false);
+    reconcile('bottom', uniq(rows.concat(oRows).map(r => r.b)), TGREY, true);
+    const topN = uniq(every.map(r => r.a)), botN = uniq(every.map(r => r.b));
     const hasT = {}, hasB = {};
     topN.forEach(n => { hasT[n] = true; }); botN.forEach(n => { hasB[n] = true; });
-    rows.forEach(r => { if (!r.ar) hasT[r.a] = false; if (!r.br) hasB[r.b] = false; });
+    every.forEach(r => { if (!r.ar) hasT[r.a] = false; if (!r.br) hasB[r.b] = false; });
     const expT = n => !!(S.ents[n].exp && hasT[n]), expB = n => !!(S.ents[n].exp && hasB[n]);
     // the four types found from structures keep a fixed order (and so fixed colours); other types follow in order of appearance
     const ki = t => { const k = KNOWN_TYPES.indexOf(t.toLowerCase()); return k < 0 ? 99 : k; };
-    const types = uniq(rows.map(r => r.t).filter(Boolean)).map((t, i) => [t, i]).sort((a, b) => ki(a[0]) - ki(b[0]) || a[1] - b[1]).map(x => x[0]);
+    const types = uniq(rows.concat(oRows).map(r => r.t).filter(Boolean)).map((t, i) => [t, i]).sort((a, b) => ki(a[0]) - ki(b[0]) || a[1] - b[1]).map(x => x[0]);
     const hidden = new Set(S.hiddenTypes);
-    const agg = new Map();
-    for (const r of rows) {
-      if (r.t && hidden.has(r.t)) continue;
-      const eA = expT(r.a), eB = expB(r.b);
-      const ka = eA ? r.a + '\u0001' + r.ar : r.a, kb = eB ? r.b + '\u0001' + r.br : r.b, k = ka + '\u0002' + kb;
-      let l = agg.get(k);
-      if (!l) { l = { ka, kb, a: r.a, ar: eA ? r.ar : '', b: r.b, br: eB ? r.br : '', w: 0, tw: {} }; agg.set(k, l); }
-      l.w += r.w; if (r.t) l.tw[r.t] = (l.tw[r.t] || 0) + r.w;
-    }
-    let links = [...agg.values()];
+    const gather = rs => {
+      const agg = new Map();
+      for (const r of rs) {
+        if (r.t && hidden.has(r.t)) continue;
+        const eA = expT(r.a), eB = expB(r.b);
+        const ka = eA ? r.a + '\u0001' + r.ar : r.a, kb = eB ? r.b + '\u0001' + r.br : r.b, k = ka + '\u0002' + kb;
+        let l = agg.get(k);
+        if (!l) { l = { k, ka, kb, a: r.a, ar: eA ? r.ar : '', b: r.b, br: eB ? r.br : '', w: 0, tw: {} }; agg.set(k, l); }
+        l.w += r.w; if (r.t) l.tw[r.t] = (l.tw[r.t] || 0) + r.w;
+      }
+      return [...agg.values()];
+    };
+    let links = gather(rows);
     links.forEach(l => { let bw = -1; l.t = ''; for (const t in l.tw) if (l.tw[t] > bw) { bw = l.tw[t]; l.t = t; } });
     const maxW = links.reduce((m, l) => Math.max(m, l.w), 0), intW = links.every(l => Number.isInteger(l.w));
     links = links.filter(l => l.w >= S.minW);
+    const oLinks = oRows.length ? gather(oRows).filter(l => l.w >= S.minW) : [], oKeys = new Set(oLinks.map(l => l.k));
+    links.forEach(l => { l.shared = oKeys.has(l.k); });
     const groups = parseGroups(S.groups);
     const groupOf = (ent, info) => groups.findIndex(g => (!g.ent || g.ent === ent.toLowerCase()) && (!g.ch || g.ch === info.ch) && info.num >= g.lo && info.num <= g.hi);
     const bySide = { t: new Map(), b: new Map() };
-    links.forEach(l => {
+    (align ? links.concat(oLinks) : links).forEach(l => {
       (bySide.t.get(l.a) || bySide.t.set(l.a, []).get(l.a)).push(l);
       (bySide.b.get(l.b) || bySide.b.set(l.b, []).get(l.b)).push(l);
     });
@@ -243,7 +226,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       return items;
     };
     const top = mkSide(S.order.top, 't'), bot = mkSide(S.order.bottom, 'b');
-    const base = { types, maxW, intW, nRows: rows.length };
+    const base = { types, maxW, intW, nRows: rows.length, warn: D.warn, hasArea: D.hasArea };
     if (!top.length || !bot.length) return Object.assign(base, { error: 'Nothing to draw with the current filters.' });
     const gapsOf = arr => arr.map((it, i) => (i === 0 ? 0 : it.ent !== arr[i - 1].ent ? S.entGap : it.g !== arr[i - 1].g ? S.resGap + S.groupGap : S.resGap));
     const tP = S.topDir === 'ltr' ? top : [...top].reverse();
@@ -282,68 +265,94 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   }
   function label(a, r, html, size, attr) {
     const [x, y] = pt(a, r), right = mod(a) < 180, rot = right ? a - 90 : a + 90;
-    return `<text ${attr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" text-anchor="${right ? 'start' : 'end'}" dominant-baseline="central" font-size="${size}">${html}</text>`;
+    return `<text ${attr} x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" text-anchor="${right ? 'start' : 'end'}" font-size="${size}" dy="${(size * MID).toFixed(2)}">${html}</text>`;
   }
 
   // ---------- render ----------
   const svg = $('fig');
-  let M = null, lastTypeSig = null;
+  // M is the circle being edited; ML the one it is compared with, drawn to its left
+  let M = null, ML = null, lastTypeSig = null;
+  const itemOf = id => (String(id)[0] === 'L' ? ML && ML.items : M && M.items || []).find(x => x.id === String(id));
   const entLabel = n => (S.ents[n] && S.ents[n].label) || n;
   const resLabel = lab => (S.chainPrefix ? lab : lab.replace(/^[^:]+:/, ''));
   function render() {
-    M = buildModel();
+    const cmp = S.cmp, A = cmp ? parseData(cmp.data) : null, B = cmp ? parseData(S.data) : null;
+    ML = cmp ? buildModel(cmp.data, B, S.cmpAlign) : null;
+    M = buildModel(S.data, A, cmp && S.cmpAlign);
+    if (ML && ML.error && !M.error) M.error = 'Left figure: ' + ML.error;
     $('msg').textContent = M.error || '';
     renderEntTables();
     renderFilters();
-    if (M.error) { svg.innerHTML = ''; $('stats').textContent = ''; $('printNote').textContent = ''; $('srcChip').textContent = srcName; closePop(); return; }
-    const { items, links, groups } = M;
-    const R = S.radius, T = S.track, rL = R - S.linkGap;
+    renderCompare(A, B);
+    const warn = M.warn || []; $('dataNote').textContent = warn.length ? 'Check the table: ' + warn.join('; ') + '.' : '';
+    if (M.error) { svg.innerHTML = ''; $('stats').textContent = ''; $('printNote').textContent = ''; $('srcChip').textContent = S.src; closePop(); return; }
+    const models = ML ? [ML, M] : [M], { items, links } = M;
+    models.forEach((m, p) => m.items.forEach(it => { it.id = (ML && !p ? 'L' : '') + it.i; }));
+    const R = S.radius, H = S.track, rL = R - S.linkGap;
     const tcol = S.typeColors.split(/[,\s]+/).filter(c => /^#[0-9a-f]{3,8}$/i.test(c));
+    const types = uniq(models.flatMap(m => m.types));
     // fixed slots only when the table uses the structure-derived type names; otherwise colours follow the order of appearance
-    const anyKnown = M.types.some(x => KNOWN_TYPES.includes(x.toLowerCase()));
-    const typeSlot = t => { if (!anyKnown) return M.types.indexOf(t); const k = KNOWN_TYPES.indexOf(t.toLowerCase()); return k >= 0 ? k : KNOWN_TYPES.length + M.types.filter(x => !KNOWN_TYPES.includes(x.toLowerCase())).indexOf(t); };
+    const anyKnown = types.some(x => KNOWN_TYPES.includes(x.toLowerCase()));
+    const typeSlot = t => { if (!anyKnown) return types.indexOf(t); const k = KNOWN_TYPES.indexOf(t.toLowerCase()); return k >= 0 ? k : KNOWN_TYPES.length + types.filter(x => !KNOWN_TYPES.includes(x.toLowerCase())).indexOf(t); };
     const typeCol = t => (t ? tcol[typeSlot(t) % tcol.length] || '#888' : '#999');
-    const itemCol = it => (it.res && it.g >= 0 && groups[it.g].color) || S.ents[it.ent].color;
-    const color = l => S.colorBy === 'target' ? S.ents[l.b].color : S.colorBy === 'group' ? itemCol(l.B) : S.colorBy === 'type' ? typeCol(l.t) : S.colorBy === 'single' ? S.single : S.ents[l.a].color;
     const dot = S.overlap === 'dot' || S.overlap === 'both', bold = S.overlap === 'bold' || S.overlap === 'both';
-    const dotR = Math.max(1.5, S.resFont * 0.2), rLab = R + T + S.labelPad + (dot ? 2 * dotR + 2 : 0);
+    const dotR = Math.max(1.5, S.resFont * 0.2), rLab = R + H + S.labelPad + (dot ? 2 * dotR + 2 : 0);
     const shared = it => it.res && it.partners > 1;
     // crowded residue labels: shrink them to the space between neighbours, then skip labels that would still overlap
-    const fit = fitLabels(items, rLab);
+    const fits = models.map(m => fitLabels(m.items, rLab)), fit = { font: Math.min(...fits.map(f => f.font)), skipped: sum(fits.map(f => f.skipped)) };
     const tip = l => `${l.a}${l.ar ? ' ' + l.ar : ''} – ${l.b}${l.br ? ' ' + l.br : ''} (${+l.w.toFixed(2)}${l.t ? ', ' + l.t : ''})`;
-    let o = `<rect id="bgRect" fill="#fff"/><g id="content" font-family="${esc(S.font)}">`;
-    o += '<g>' + links.map(l => `<path class="rib" data-a="${l.A.i}" data-b="${l.B.i}" d="${ribbon(l.sa, l.sb, rL, S.bend)}" fill="${color(l)}" fill-opacity="${S.opacity}" stroke="#fff" stroke-width="${S.stroke}" stroke-opacity="${S.stroke > 0 ? 1 : 0}"><title>${esc(tip(l))}</title></path>`).join('') + '</g>';
-    o += '<g>' + items.map(it => `<path data-i="${it.i}" d="${sector(it.a0, it.a1, R, R + T)}" fill="${itemCol(it)}"><title>${esc(it.res ? it.ent + ' ' + it.lab : it.ent)}</title></path>`).join('') + '</g>';
-    if (dot) o += `<g fill="${S.overlapColor}">` + items.filter(shared).map(it => { const [x, y] = pt(it.mid, R + T + S.labelPad / 2 + dotR + 1); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${dotR.toFixed(2)}"/>`; }).join('') + '</g>';
-    o += `<g id="labels" fill="${S.labelColor}">` + items.filter(it => !it.noLab).map(it => it.res
-      ? label(it.mid, rLab, esc(resLabel(it.lab)), fit.font, `data-i="${it.i}" data-e="${esc(it.side + it.ent)}"${bold && shared(it) ? ` font-weight="bold" fill="${S.overlapColor}"` : ''}`)
-      : label(it.mid, R + T + S.labelPad, rich(entLabel(it.ent)), S.binFont, `data-i="${it.i}"`)).join('') + '</g>';
-    o += `<g id="names" fill="${S.titleColor}" font-size="${S.nameFont}"></g></g><g id="titles" font-family="${esc(S.font)}" fill="${S.titleColor}" font-size="${S.titleFont}" text-anchor="middle"></g><g id="legend" font-family="${esc(S.font)}"></g>`;
-    svg.innerHTML = o;
+    const circle = m => {
+      const itemCol = it => (it.res && it.g >= 0 && m.groups[it.g].color) || S.ents[it.ent].color;
+      const color = l => ML && S.cmpFade && l.shared ? '#c4c8ce' : S.colorBy === 'target' ? S.ents[l.b].color : S.colorBy === 'group' ? itemCol(l.B) : S.colorBy === 'type' ? typeCol(l.t) : S.colorBy === 'single' ? S.single : S.ents[l.a].color;
+      const faint = it => (it.ls.length ? '' : ' opacity="0.35"'); // residue without contacts here, kept for the comparison
+      const draw = ML && S.cmpFade ? m.links.slice().sort((x, y) => y.shared - x.shared) : m.links;
+      let o = '<g data-part="content"><g>' + draw.map(l => `<path class="rib" data-a="${l.A.id}" data-b="${l.B.id}" d="${ribbon(l.sa, l.sb, rL, S.bend)}" fill="${color(l)}" fill-opacity="${S.opacity}" stroke="#fff" stroke-width="${S.stroke}" stroke-opacity="${S.stroke > 0 ? 1 : 0}"><title>${esc(tip(l))}</title></path>`).join('') + '</g>';
+      o += '<g>' + m.items.map(it => `<path data-i="${it.id}" d="${sector(it.a0, it.a1, R, R + H)}" fill="${itemCol(it)}"${faint(it)}><title>${esc(it.res ? it.ent + ' ' + it.lab : it.ent)}</title></path>`).join('') + '</g>';
+      if (dot) o += `<g fill="${S.overlapColor}">` + m.items.filter(shared).map(it => { const [x, y] = pt(it.mid, R + H + S.labelPad / 2 + dotR + 1); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${dotR.toFixed(2)}"/>`; }).join('') + '</g>';
+      o += `<g data-part="labels" fill="${S.labelColor}">` + m.items.filter(it => !it.noLab).map(it => it.res
+        ? label(it.mid, rLab, esc(resLabel(it.lab)), fit.font, `data-i="${it.id}" data-e="${esc(it.side + it.ent)}"${faint(it)}${bold && shared(it) ? ` font-weight="bold" fill="${S.overlapColor}"` : ''}`)
+        : label(it.mid, R + H + S.labelPad, rich(entLabel(it.ent), S.binFont), S.binFont, `data-i="${it.id}"${faint(it)}`)).join('') + '</g>';
+      return o + `<g data-part="names" fill="${S.titleColor}" font-size="${S.nameFont}"></g></g><g data-part="titles" fill="${S.titleColor}" font-size="${S.titleFont}" text-anchor="middle"></g>`;
+    };
+    svg.innerHTML = `<rect id="bgRect" fill="#fff"/>` + models.map((m, p) => `<g data-pane="${p}" font-family="${esc(S.font)}">${circle(m)}</g>`).join('') + `<g id="heads" font-family="${esc(S.font)}" fill="${S.labelColor}" font-size="${S.titleFont}" font-weight="bold" text-anchor="middle"></g><g id="legend" font-family="${esc(S.font)}"></g>`;
 
-    // names of molecules drawn as residues, just outside their longest label
-    if (S.showNames) {
-      const ents = new Map();
-      items.filter(it => it.res).forEach(it => { const k = it.side + it.ent; const e = ents.get(k) || { ent: it.ent, a0: it.a0, a1: it.a1, ext: 0 }; e.a0 = Math.min(e.a0, it.a0); e.a1 = Math.max(e.a1, it.a1); ents.set(k, e); });
-      svg.querySelectorAll('#labels text[data-e]').forEach(t => { const e = ents.get(t.dataset.e); if (e) e.ext = Math.max(e.ext, t.getComputedTextLength()); });
-      $('names').innerHTML = [...ents.values()].map(e => {
-        const mid = (e.a0 + e.a1) / 2, r = rLab + e.ext + S.titlePad * 0.6, [x, y] = pt(mid, r);
-        const anchor = x > 0.3 * r ? 'start' : x < -0.3 * r ? 'end' : 'middle';
-        const base = anchor !== 'middle' ? 'dominant-baseline="central"' : y > 0 ? `dy="${(S.nameFont * 0.8).toFixed(1)}"` : '';
-        return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="${anchor}" ${base}>${rich(entLabel(e.ent))}</text>`;
-      }).join('');
+    const box = els => { const b = els.map(g => g.getBBox()).filter(x => x.width || x.height); const x0 = Math.min(...b.map(q => q.x)), y0 = Math.min(...b.map(q => q.y)); return { x0, y0, x1: Math.max(...b.map(q => q.x + q.width)), y1: Math.max(...b.map(q => q.y + q.height)) }; };
+    const panes = [...svg.querySelectorAll('[data-pane]')].map((g, p) => {
+      const part = k => g.querySelector(`[data-part="${k}"]`);
+      // names of molecules drawn as residues, just outside their longest label
+      if (S.showNames) {
+        const ents = new Map();
+        models[p].items.filter(it => it.res).forEach(it => { const k = it.side + it.ent; const e = ents.get(k) || { ent: it.ent, a0: it.a0, a1: it.a1, ext: 0 }; e.a0 = Math.min(e.a0, it.a0); e.a1 = Math.max(e.a1, it.a1); ents.set(k, e); });
+        g.querySelectorAll('text[data-e]').forEach(t => { const e = ents.get(t.dataset.e); if (e) e.ext = Math.max(e.ext, t.getComputedTextLength()); });
+        part('names').innerHTML = [...ents.values()].map(e => {
+          const mid = (e.a0 + e.a1) / 2, r = rLab + e.ext + S.titlePad * 0.6, [x, y] = pt(mid, r);
+          const anchor = x > 0.3 * r ? 'start' : x < -0.3 * r ? 'end' : 'middle';
+          const dy = anchor !== 'middle' ? S.nameFont * MID : y > 0 ? S.nameFont * 0.8 : 0;
+          return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="${anchor}"${dy ? ` dy="${dy.toFixed(2)}"` : ''}>${rich(entLabel(e.ent), S.nameFont)}</text>`;
+        }).join('');
+      }
+      const bb = part('content').getBBox();
+      let tt = '';
+      if (S.topTitle.trim()) tt += `<text data-title="top" x="0" y="${(bb.y - S.titlePad).toFixed(1)}">${rich(S.topTitle, S.titleFont)}</text>`;
+      if (S.botTitle.trim()) tt += `<text data-title="bottom" x="0" y="${(bb.y + bb.height + S.titlePad + S.titleFont * 0.8).toFixed(1)}">${rich(S.botTitle, S.titleFont)}</text>`;
+      part('titles').innerHTML = tt;
+      return { g, dx: 0, bb, box: box([part('content'), part('titles')]) };
+    });
+    if (ML) {
+      panes[1].dx = +(panes[0].box.x1 - panes[1].box.x0 + 36).toFixed(2);
+      panes[1].g.setAttribute('transform', `translate(${panes[1].dx} 0)`);
+      const y = Math.min(...panes.map(p => p.box.y0)) - S.titlePad - 4;
+      $('heads').innerHTML = [S.cmp.title, S.cmpTitle].map((t, p) => (t.trim() ? `<text data-title="cmp${p}" x="${panes[p].dx}" y="${y.toFixed(1)}">${rich(t, S.titleFont)}</text>` : '')).join('');
     }
-    let bb = $('content').getBBox();
-    let tt = '';
-    if (S.topTitle.trim()) tt += `<text data-title="top" x="0" y="${(bb.y - S.titlePad).toFixed(1)}">${rich(S.topTitle)}</text>`;
-    if (S.botTitle.trim()) tt += `<text data-title="bottom" x="0" y="${(bb.y + bb.height + S.titlePad + S.titleFont * 0.8).toFixed(1)}">${rich(S.botTitle)}</text>`;
-    $('titles').innerHTML = tt;
-    if (S.colorBy === 'type' && M.types.length) {
-      const fs = S.resFont, lx = bb.x + bb.width + 16;
-      $('legend').innerHTML = M.types.filter(t => !S.hiddenTypes.includes(t)).map((t, i) => `<rect x="${lx}" y="${bb.y + i * fs * 1.6}" width="${fs}" height="${fs}" fill="${typeCol(t)}" fill-opacity="${Math.max(S.opacity, 0.5)}"/><text x="${lx + fs * 1.5}" y="${bb.y + i * fs * 1.6 + fs / 2}" dominant-baseline="central" font-size="${fs}" fill="${S.labelColor}">${esc(t)}</text>`).join('');
+    const last = panes[panes.length - 1];
+    if ((S.colorBy === 'type' && types.length) || (ML && S.cmpFade)) {
+      const fs = S.resFont, lx = +(last.bb.x + last.bb.width + last.dx + 16).toFixed(2), y0 = last.bb.y;
+      const rows = (S.colorBy === 'type' ? types.filter(t => !S.hiddenTypes.includes(t)).map(t => [typeCol(t), t]) : []).concat(ML && S.cmpFade ? [['#c4c8ce', 'In both']] : []);
+      $('legend').innerHTML = rows.map(([c, t], i) => `<rect x="${lx}" y="${(y0 + i * fs * 1.6).toFixed(2)}" width="${fs}" height="${fs}" fill="${c}" fill-opacity="${Math.max(S.opacity, 0.5)}"/><text x="${(lx + fs * 1.5).toFixed(2)}" y="${(y0 + i * fs * 1.6 + fs / 2).toFixed(2)}" dy="${(fs * MID).toFixed(2)}" font-size="${fs}" fill="${S.labelColor}">${esc(t)}</text>`).join('');
     }
-    const all = [$('content'), $('titles'), $('legend')].map(g => g.getBBox()).filter(b => b.width || b.height);
-    const x0 = Math.min(...all.map(b => b.x)), y0 = Math.min(...all.map(b => b.y)), x1 = Math.max(...all.map(b => b.x + b.width)), y1 = Math.max(...all.map(b => b.y + b.height));
+    const ex = [$('heads'), $('legend')].map(g => g.getBBox()).filter(b => b.width || b.height).map(b => ({ x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height }));
+    const all = panes.map(p => ({ x0: p.box.x0 + p.dx, x1: p.box.x1 + p.dx, y0: p.box.y0, y1: p.box.y1 })).concat(ex);
+    const x0 = Math.min(...all.map(b => b.x0)), y0 = Math.min(...all.map(b => b.y0)), x1 = Math.max(...all.map(b => b.x1)), y1 = Math.max(...all.map(b => b.y1));
     const pad = 12, vb = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map(v => +v.toFixed(1));
     svg.setAttribute('viewBox', vb.join(' '));
     const bg = $('bgRect');
@@ -353,17 +362,32 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     $('plate').style.setProperty('--ar', (vb[2] / vb[3]).toFixed(4));
     $('plate').style.setProperty('--wmm', S.widthMM);
     M.vb = vb;
-    const nT = new Set(items.filter(i => i.side === 't').map(i => i.ent)).size, nB = new Set(items.filter(i => i.side === 'b').map(i => i.ent)).size;
-    const nR = items.filter(i => i.res).length, nS = items.filter(shared).length;
+    const live = items.filter(i => i.ls.length);
+    const nT = new Set(live.filter(i => i.side === 't').map(i => i.ent)).size, nB = new Set(live.filter(i => i.side === 'b').map(i => i.ent)).size;
+    const nR = live.filter(i => i.res).length, nS = live.filter(shared).length;
     const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-    $('stats').textContent = `${pl(nR, 'residue')} · ${pl(links.length, 'ribbon')}${nS ? ` · ${pl(nS, 'shared residue')}` : ''} · residue = ${M.u.toFixed(2)}°`;
-    $('srcChip').textContent = (srcName ? srcName + ' · ' : '') + `${pl(nT, 'binder')} · ${pl(nB, 'target')}`;
+    $('stats').textContent = `${ML ? 'Right: ' : ''}${pl(nR, 'residue')} · ${pl(links.length, 'ribbon')}${nS ? ` · ${pl(nS, 'shared residue')}` : ''} · residue = ${M.u.toFixed(2)}°`;
+    $('srcChip').textContent = (ML ? `${S.cmp.src || S.cmp.title || 'Left'} vs ` : '') + (S.src ? S.src + ' · ' : '') + `${pl(nT, 'binder')} · ${pl(nB, 'target')}`;
     $('bSizeChip').textContent = `${S.widthMM} mm · ${S.widthMM <= 95 ? 'single column' : S.widthMM <= 140 ? '1.5 columns' : 'full width'}`;
     const k = S.widthMM / vb[2] / 0.35278, px = Math.round(S.widthMM / 25.4 * +S.dpi);
     const fitNote = (fit.font < S.resFont - 0.01 ? ' (shrunk to fit)' : '') + (fit.skipped ? `, ${fit.skipped} skipped` : '');
     $('printNote').textContent = `At ${S.widthMM} mm: residue labels ${(fit.font * k).toFixed(1)} pt${fitNote} · sector labels ${(S.binFont * k).toFixed(1)} pt · names ${(S.nameFont * k).toFixed(1)} pt · titles ${(S.titleFont * k).toFixed(1)} pt · PNG ${px} × ${Math.round(px * vb[3] / vb[2])} px`;
     $('printNote').title = $('printNote').textContent;
     if (!$('pop').hidden) fillPop();
+  }
+
+  // comparison panel: what is compared, and how many residue pairs the two tables share
+  let C = null;
+  function renderCompare(A, B) {
+    $('cmpOff').hidden = !!S.cmp; $('cmpOn').hidden = !S.cmp; C = null;
+    if (!S.cmp) return;
+    if (document.activeElement !== $('cmpLeft')) $('cmpLeft').value = S.cmp.title;
+    if (A.error || B.error) { $('cmpNote').textContent = A.error || B.error; return; }
+    C = T.compare(A.rows, B.rows);
+    const n = (rs, k) => new Set(rs.map(r => r[k])), common = k => [...n(A.rows, k)].some(x => n(B.rows, k).has(x));
+    $('cmpNote').textContent = common('a') && common('b')
+      ? `Residue pairs: ${C.both} in both, ${C.only1} only on the left, ${C.only2} only on the right.`
+      : 'The two tables have no ' + (common('a') ? 'target' : common('b') ? 'binder' : 'molecule') + ' name in common, so nothing can be matched. Give the same molecules the same names in the Data panel (chain table), then find contacts again.';
   }
 
   function fitLabels(items, rLab) {
@@ -421,6 +445,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const mx = Math.max(1, Math.ceil(M.maxW || 1)), sl = $('c-minW');
     sl.max = mx; sl.step = M.intW === false ? 0.1 : 1;
     if (+sl.value !== S.minW) sl.value = S.minW;
+    $('c-weightCol').options[1].disabled = !M.hasArea;
   }
 
   // ---------- state, undo ----------
@@ -441,13 +466,25 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   const undo = () => step(undoS, redoS), redo = () => step(redoS, undoS);
   function update() { render(); persist(); clearTimeout(commitT); commitT = setTimeout(commit, 400); }
   function syncUI() {
+    if (S.minW > +$('c-minW').max) $('c-minW').max = S.minW;
     SLIDERS.forEach(k => { $('c-' + k).value = S[k]; $('o-' + k).textContent = S[k] + UNITS[k]; });
     PLAIN.forEach(k => { $('c-' + k).value = S[k]; });
     CHECKS.forEach(k => { $('c-' + k).checked = !!S[k]; });
     $('data').value = S.data; $('groups').value = S.groups;
     $('entTop').innerHTML = ''; $('entBot').innerHTML = ''; lastTypeSig = null;
   }
-  function applySettings(o) { S = Object.assign(clone(DEF), o); syncUI(); update(); }
+  function applySettings(o) { S = Object.assign(clone(DEF), { chains: {}, copies: {}, cmp: null }, o); prevData = S.data; syncUI(); update(); }
+  // Another table takes the place of the current one: drop what belonged to the old data. src and pdb say where it came from.
+  let prevData = S.data;
+  function newData(text, o = {}) {
+    commit(); // the figure so far becomes an undo step of its own
+    const edit = !o.fresh && T.sameTable(prevData, text);
+    S.data = text; prevData = text;
+    Object.assign(S, { src: o.src || '', pdb: o.pdb || '', chains: o.chains || {}, copies: o.copies || {} });
+    if (edit) return;
+    S.minW = 0; S.hiddenTypes = []; S.weightCol = 'contacts';
+    if (!S.cmp) { S.groups = ''; S.botTitle = ''; }
+  }
 
   SLIDERS.forEach(k => $('c-' + k).addEventListener('input', e => {
     S[k] = +e.target.value; $('o-' + k).textContent = S[k] + UNITS[k];
@@ -456,7 +493,12 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   }));
   PLAIN.forEach(k => $('c-' + k).addEventListener('input', e => { S[k] = e.target.value; update(); }));
   CHECKS.forEach(k => $('c-' + k).addEventListener('change', e => { S[k] = e.target.checked; update(); }));
-  $('data').addEventListener('input', e => { S.data = e.target.value; update(); });
+  $('data').addEventListener('input', e => {
+    const v = e.target.value;
+    if (!v.trim() || T.sameTable(prevData, v)) { S.data = v; if (v.trim()) prevData = v; } // an edit of the same table
+    else { newData(v); syncUI(); }
+    update();
+  });
   $('groups').addEventListener('input', e => { S.groups = e.target.value; update(); });
   ['entTop', 'entBot'].forEach(id => {
     const tb = $(id);
@@ -489,13 +531,14 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   });
   $('exSel').addEventListener('change', e => {
     const ex = EXAMPLES[e.target.value]; e.target.value = ''; if (!ex) return;
-    Object.assign(S, clone(ex), { minW: 0, hiddenTypes: [] }); setSrc('Synthetic example'); hideStart(); syncUI(); update(); toast('Example loaded');
+    newData(ex.data, { fresh: true, src: 'Synthetic example' }); Object.assign(S, clone(ex)); hideStart(); syncUI(); update(); toast('Example loaded');
   });
   $('bReset').addEventListener('click', () => { applySettings({}); toast('Reset to defaults'); });
   $('bUndo').addEventListener('click', undo);
   $('bRedo').addEventListener('click', redo);
   document.addEventListener('keydown', e => {
-    if (!(e.metaKey || e.ctrlKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    // text fields keep their own undo; sliders, tick boxes and menus do not have one
+    if (!(e.metaKey || e.ctrlKey) || e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'INPUT' && !/^(range|checkbox|color|file)$/.test(e.target.type))) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
   });
@@ -511,65 +554,137 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   });
   svg.addEventListener('mouseleave', () => { svg.classList.remove('dim'); svg.querySelectorAll('.rib.hi').forEach(p => p.classList.remove('hi')); });
 
-  // ---------- structure files ----------
-  let ST = null, stName = '', lastRun = '';
+  // ---------- structure files and reports ----------
+  // BASE: the structure as in the file; ST: what the contacts are taken from (the file or one of its assemblies);
+  // REP: a PISA or PLIP report opened on its own
+  let BASE = null, ST = null, REP = null, stName = '', stPdb = '', lastRun = '', loadSeq = 0;
   function setStatus(t, err) { const el = $('stStatus'); el.textContent = t; el.classList.toggle('err', !!err); }
-  async function loadStructure(text, name, preset) {
+  function fillChains(sug) {
+    $('chainTable').innerHTML = sug.map(c => `<tr data-id="${esc(c.id)}">
+      <td><div class="cid">${esc(c.id)}</div><div class="cdesc">${c.nres} res</div></td>
+      <td><select data-k="role" aria-label="Role of chain ${esc(c.id)}">${['binder', 'target', 'ignore'].map(r => `<option value="${r}"${r === c.role ? ' selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select></td>
+      <td><input type="text" data-k="name" value="${esc(c.name)}" aria-label="Name for chain ${esc(c.id)}" spellcheck="false"><div class="cdesc">${esc(c.desc || (c.seq ? c.seq + '…' : REP ? '' : 'no protein residues'))}</div></td></tr>`).join('');
+  }
+  const both = sug => sug.some(c => c.role === 'binder') && sug.some(c => c.role === 'target');
+  function useAssembly(id) {
+    ST = id ? window.ChordStruct.assembly(BASE, id) : BASE;
+    $('asmSel').value = id || '';
+    return window.ChordStruct.suggest(ST);
+  }
+  const summary = () => `${stName}: ${BASE.format}, ${ST.natoms.toLocaleString()} atoms, ${ST.chains.length} chains${ST.asmId ? `, assembly ${ST.asmId}` : ''}.`;
+  // opt.pdb: PDB code when the file was fetched from the PDB
+  async function loadStructure(text, name, preset, opt = {}) {
+    const seq = ++loadSeq;
     setStatus('Reading ' + name + '…');
     await new Promise(r => setTimeout(r, 30));
-    try { ST = window.ChordStruct.parse(text, name); stName = name; } catch (e) { setStatus('Could not read ' + name + ': ' + e.message, true); return; }
-    const sug = window.ChordStruct.suggest(ST);
+    if (seq !== loadSeq) return;
+    let base; try { base = window.ChordStruct.parse(text, name); } catch (e) { setStatus('Could not read ' + name + ': ' + e.message, true); return; }
+    BASE = ST = base; REP = null; stName = name;
+    // a local file counts as a PDB entry only if both its name and its contents say so: scripts then fetch that entry
+    const m = /^([0-9]\w{3})\.(cif|pdb|ent|mmcif)$/i.exec(name);
+    stPdb = opt.pdb || (m && BASE.entry.toUpperCase() === m[1].toUpperCase() ? m[1].toUpperCase() : '');
+    const asms = BASE.assemblies.filter(a => a.gens.some(g => g.ops.length));
+    $('asmSel').innerHTML = '<option value="">As in the file</option>' + asms.map(a => `<option value="${esc(a.id)}">Biological assembly ${esc(a.id)}${a.desc ? ' (' + esc(a.desc) + ')' : ''}</option>`).join('');
+    $('asmRow').hidden = !asms.length;
+    $('srcSel').value = 'own'; $('srcRow').hidden = !/^\w{4}$/.test(stPdb);
+    let sug = useAssembly(''), auto = '';
+    // nothing to pair in the file itself: the partner may be a symmetry copy
+    if (!preset && !both(sug)) for (const a of asms) {
+      if (a.gens.reduce((n, g) => n + g.ops.length, 0) < 2) continue;
+      try { const g = useAssembly(a.id); if (both(g)) { sug = g; auto = a.id; break; } } catch (e) { /* too large */ }
+    }
+    if (!auto) sug = useAssembly('');
     if (preset) sug.forEach(c => {
       const nm = preset.names && preset.names[c.id];
       if (nm) { c.name = nm; if (c.role === 'ignore' && !preset.keepIgnored) return; }
       if (preset.roles && preset.roles[c.id]) c.role = preset.roles[c.id];
     });
-    $('chainTable').innerHTML = sug.map(c => `<tr data-id="${esc(c.id)}">
-      <td><div class="cid">${esc(c.id)}</div><div class="cdesc">${c.nres} res</div></td>
-      <td><select data-k="role" aria-label="Role of chain ${esc(c.id)}">${['binder', 'target', 'ignore'].map(r => `<option value="${r}"${r === c.role ? ' selected' : ''}>${r[0].toUpperCase() + r.slice(1)}</option>`).join('')}</select></td>
-      <td><input type="text" data-k="name" value="${esc(c.name)}" aria-label="Name for chain ${esc(c.id)}" spellcheck="false"><div class="cdesc">${esc(c.desc || (c.seq ? c.seq + '…' : 'no protein residues'))}</div></td></tr>`).join('');
-    $('stPanel').hidden = false; hideStart(); showPanel('data'); setSrc(name);
+    fillChains(sug);
+    $('stPanel').hidden = false; $('stOwn').hidden = false; hideStart(); showPanel('data');
     const pred = !!(ST.pred && ST.pred.likely);
     $('minConf').value = pred ? 70 : 0; confOut();
-    setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms, ${ST.chains.length} chains.`);
-    if (sug.some(c => c.role === 'binder') && sug.some(c => c.role === 'target')) runContacts(name);
-    else setStatus(`${name}: ${ST.format}, ${ST.natoms.toLocaleString()} atoms. Set at least one binder and one target chain, then find contacts.`);
+    if (both(sug)) await runContacts(name, { auto });
+    else setStatus(summary() + ' Set at least one binder and one target chain, then find contacts.');
   }
-  function runContacts(name) {
-    if (!ST) return;
-    const assign = [...$('chainTable').rows].map(tr => ({ id: tr.dataset.id, role: tr.querySelector('[data-k=role]').value, name: tr.querySelector('[data-k=name]').value }));
-    const cut = +$('cutoff').value;
+  function loadReport(text, name) {
+    loadSeq++;
+    REP = T.report(text); BASE = ST = null; stName = name; stPdb = '';
+    fillChains(T.reportRoles(REP));
+    $('stPanel').hidden = false; $('stOwn').hidden = true; $('asmRow').hidden = $('srcRow').hidden = true; hideStart(); showPanel('data');
+    return runContacts(name);
+  }
+  const pisaCache = new Map();
+  async function fetchPisa(id, asm) {
+    const k = id.toLowerCase() + '/' + asm;
+    if (!pisaCache.has(k)) {
+      const r = await fetch('https://www.ebi.ac.uk/pdbe/api/pisa/interfaces/' + k);
+      if (!r.ok) throw new Error(r.status === 404 ? 'no PISA analysis for assembly ' + asm : 'HTTP ' + r.status);
+      pisaCache.set(k, T.report(await r.text()));
+    }
+    return pisaCache.get(k);
+  }
+  async function runContacts(name, o = {}) {
+    if (!BASE && !REP) return;
+    const seq = ++loadSeq, assign = [...$('chainTable').rows].map(tr => ({ id: tr.dataset.id, role: tr.querySelector('[data-k=role]').value, name: tr.querySelector('[data-k=name]').value }));
+    const cut = +$('cutoff').value, conf = +$('minConf').value, pisa = !REP && $('srcSel').value === 'pisa', pAsm = (ST && ST.asmId) || '1';
+    const opt = { cutoff: cut, het: $('optHet').checked, water: $('optWater').checked, additives: $('optAdd').checked, minConf: conf };
+    const unchanged = ' The figure has not changed.';
     let res;
-    const conf = +$('minConf').value;
-    try { res = window.ChordStruct.contacts(ST, assign, { cutoff: cut, het: $('optHet').checked, water: $('optWater').checked, additives: $('optAdd').checked, minConf: conf }); } catch (e) { setStatus(e.message, true); return; }
-    const confTxt = conf > 0 ? `, ignoring atoms with pLDDT below ${conf}` : '';
-    if (!res.npairs) { setStatus('No contacts between the binder and target chains at ' + cut.toFixed(1) + ' Å' + confTxt + '.', true); return; }
-    S.data = res.csv; S.groups = ''; S.minW = 0; S.hiddenTypes = []; S.botTitle = '';
-    // every chain of each molecule, so the 3D scripts colour whole molecules, including chains without contacts
-    S.chains = {};
-    assign.filter(a => a.role !== 'ignore').forEach(a => { const n = a.name.trim() || 'Chain ' + a.id; (S.chains[n] = S.chains[n] || []).push(a.id); });
+    try {
+      if (REP) res = T.reportContacts(REP, assign);
+      else if (pisa) {
+        setStatus('Fetching PISA contacts for ' + stPdb + ' from PDBe…');
+        const rep = await fetchPisa(stPdb, pAsm); if (seq !== loadSeq) return;
+        res = T.reportContacts(rep, assign);
+      } else res = window.ChordStruct.contacts(ST, assign, opt);
+    } catch (e) { if (seq === loadSeq) setStatus((pisa ? 'Could not use PISA: ' : '') + e.message + unchanged, true); return; }
+    const confTxt = !REP && !pisa && conf > 0 ? `, ignoring atoms with pLDDT below ${conf}` : '';
+    if (!res.npairs) {
+      let hint = '';
+      if (confTxt) { const n = window.ChordStruct.contacts(ST, assign, { ...opt, minConf: 0, area: false }).npairs; if (n) hint = ` Without the confidence filter there are ${n} residue pairs: set Min. confidence to off if this is an experimental structure.`; }
+      setStatus((REP || pisa ? `No contacts between the binder and target chains in ${pisa ? 'PISA assembly ' + pAsm : 'the report'}.` : 'No contacts between the binder and target chains at ' + cut.toFixed(1) + ' Å' + confTxt + '.') + hint + unchanged, true); return;
+    }
+    // chains of each molecule, so the 3D scripts colour whole molecules, including chains without contacts
+    const used = new Set(Object.values(res.chains).flat().map(c => c.split('\u00b7')[0])), copies = {};
+    if (ST && ST.copies) Object.entries(ST.copies).forEach(([k, c]) => { if (used.has(k)) copies[k] = c; });
+    newData(res.csv, { fresh: true, src: stName, pdb: stPdb, chains: res.chains, copies });
     S.order = { top: res.binders.slice(), bottom: res.targets.slice() };
-    // re-running on the same structure keeps colours, labels and expansion; a new structure starts fresh
-    const keep = lastRun === stName; lastRun = stName;
-    res.binders.forEach((n, i) => { S.ents[n] = Object.assign({ color: PAL.default[i % 8], exp: false, label: '' }, keep ? S.ents[n] : {}); });
-    res.targets.forEach((n, i) => { S.ents[n] = Object.assign({ color: TGREY[i % 4], exp: true, label: '' }, keep ? S.ents[n] : {}); });
-    S.ents = Object.fromEntries(Object.entries(S.ents).filter(([n]) => res.binders.includes(n) || res.targets.includes(n)));
+    // re-running on the same structure, or comparing, keeps colours, labels and expansion; a new structure starts fresh
+    const keep = lastRun === stName || !!S.cmp; lastRun = stName;
+    const old = S.ents; if (!S.cmp) S.ents = {};
+    const ent = (n, d) => { S.ents[n] = Object.assign(d, keep && own(old, n) ? old[n] : {}); };
+    res.binders.forEach((n, i) => ent(n, { color: PAL.default[i % 8], exp: false, label: '' }));
+    res.targets.forEach((n, i) => ent(n, { color: TGREY[i % 4], exp: true, label: '' }));
+    if (S.cmp && !S.cmpTitle) S.cmpTitle = baseName();
     syncUI(); update();
-    setStatus(`${typeof name === 'string' ? name + ': ' : ''}${res.npairs} residue pairs (${res.natom.toLocaleString()} atom contacts) within ${cut.toFixed(1)} Å${confTxt}, now in the contact table.${conf > 0 && ST.pred && ST.pred.likely ? ' The file looks like a predicted model, so its B-factor column is read as pLDDT.' : ''} Change roles or names and find contacts again if needed.`);
+    const from = REP ? ` from the ${REP.kind} report` : pisa ? ` from PISA (PDBe, assembly ${pAsm})` : ` within ${cut.toFixed(1)} Å${confTxt}`;
+    setStatus(`${typeof name === 'string' ? name + ': ' : ''}${res.npairs} residue pairs (${res.natom.toLocaleString()} ${REP && REP.kind === 'PLIP' ? 'interactions' : 'atom contacts'})${from}, now in the contact table.` +
+      (res.buried ? ` Interface area ${Math.round(res.buried / 2).toLocaleString()} Å².` : '') +
+      (o.auto ? ` The file has no pair of chains to compare, so biological assembly ${o.auto} is used.` : '') +
+      (confTxt && ST.pred && ST.pred.likely ? ' The file looks like a predicted model, so its B-factor column is read as pLDDT.' : '') + ' Change roles or names and find contacts again if needed.');
   }
   $('bContacts').addEventListener('click', () => runContacts());
+  $('asmSel').addEventListener('change', e => {
+    if (!BASE) return;
+    try { const sug = useAssembly(e.target.value); fillChains(sug); if (both(sug)) runContacts(); else setStatus(summary() + ' Set at least one binder and one target chain, then find contacts.'); }
+    catch (er) { setStatus('Could not build it: ' + er.message, true); fillChains(useAssembly('')); }
+  });
+  $('srcSel').addEventListener('change', e => { $('stOwn').hidden = e.target.value === 'pisa'; runContacts(); });
   $('cutoff').addEventListener('input', e => { $('o-cutoff').textContent = (+e.target.value).toFixed(1) + ' Å'; });
   function confOut() { const v = +$('minConf').value; $('o-minConf').textContent = v > 0 ? 'pLDDT ≥ ' + v : 'off'; }
   $('minConf').addEventListener('input', confOut);
+  const cifUrl = id => `https://files.rcsb.org/download/${id}.cif`;
+  async function fetchCif(id) {
+    const r = await fetch(cifUrl(id));
+    if (!r.ok) throw new Error(r.status === 404 ? 'not found' : 'HTTP ' + r.status);
+    return r.text();
+  }
   $('bFetch').addEventListener('click', async () => {
-    const id = $('pdbId').value.trim().toUpperCase();
-    if (!/^[0-9][A-Z0-9]{3}$/.test(id)) { setStatus('Enter a 4-character PDB code, e.g. 6YAX.', true); return; }
-    setStatus('Fetching ' + id + ' from RCSB…');
-    try {
-      const r = await fetch(`https://files.rcsb.org/download/${id}.cif`);
-      if (!r.ok) throw new Error(r.status === 404 ? 'not found' : 'HTTP ' + r.status);
-      await loadStructure(await r.text(), id + '.cif');
-    } catch (e) { setStatus(`Could not fetch ${id} (${e.message}). Where network access is blocked, download the file from rcsb.org and drop it here.`, true); }
+    const id = T.pdbId($('pdbId').value);
+    if (!id) { setStatus('Enter a PDB code, e.g. 6YAX or pdb_00006yax.', true); return; }
+    const seq = ++loadSeq; setStatus('Fetching ' + id + ' from RCSB…');
+    let text; try { text = await fetchCif(id); } catch (e) { if (seq === loadSeq) setStatus(`Could not fetch ${id} (${e.message}). Where network access is blocked, download the file from rcsb.org and drop it here.`, true); return; }
+    if (seq === loadSeq) await loadStructure(text, id + '.cif', null, { pdb: id });
   });
   $('pdbId').addEventListener('keydown', e => { if (e.key === 'Enter') $('bFetch').click(); });
 
@@ -597,14 +712,11 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   $('pdbExSel').innerHTML = '<option value="">Examples from the PDB…</option>' + PDB_EXAMPLES.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join('');
   async function loadPdbExample(ex) {
     $('pdbId').value = ex.id;
-    setStatus('Fetching ' + ex.id + ' from RCSB…');
+    const seq = ++loadSeq; setStatus('Fetching ' + ex.id + ' from RCSB…');
     let text;
-    try {
-      const r = await fetch(`https://files.rcsb.org/download/${ex.id}.cif`);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      text = await r.text();
-    } catch (e) { setStatus(`Could not fetch ${ex.id} (${e.message}). The examples need access to files.rcsb.org.`, true); return; }
-    await loadStructure(text, ex.id + '.cif', ex);
+    try { text = await fetchCif(ex.id); } catch (e) { if (seq === loadSeq) setStatus(`Could not fetch ${ex.id} (${e.message}). The examples need access to files.rcsb.org.`, true); return; }
+    if (seq !== loadSeq) return;
+    lastRun = ''; await loadStructure(text, ex.id + '.cif', ex, { pdb: ex.id });
     if (lastRun !== ex.id + '.cif') return;
     const { ents = {}, ...rest } = clone(ex.set || {});
     Object.assign(S, { topTitle: '', overlap: 'none', colorBy: 'binder', binderWidth: DEF.binderWidth, resFont: DEF.resFont, chainPrefix: true }, rest);
@@ -626,15 +738,21 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   function settingsFromSVG(text) {
     const m = text.match(/<metadata[^>]*id="chord-map-settings"[^>]*>([\s\S]*?)<\/metadata>/);
     if (!m) throw new Error('this SVG was not exported by this tool');
-    return JSON.parse(b64dec(m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim()));
+    return clean(JSON.parse(b64dec(m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim())));
   }
   async function handleFile(f) {
     try {
       const { name, text } = await readFile(f);
-      if (/\.svg$/i.test(name)) { applySettings(settingsFromSVG(text)); setSrc(name); hideStart(); toast('Figure settings restored from SVG'); return; }
-      if (/\.json$/i.test(name)) { applySettings(JSON.parse(text)); hideStart(); toast('Settings loaded'); return; }
+      if (/\.svg$/i.test(name)) { const o = settingsFromSVG(text); if (!o.src) o.src = name; applySettings(o); hideStart(); toast('Figure settings restored from SVG'); return; }
+      if (/\.json$/i.test(name)) {
+        const o = JSON.parse(text);
+        if (T.isPisa(o)) { await loadReport(text, name); return; }
+        applySettings(clean(o)); hideStart(); toast('Settings loaded'); return;
+      }
+      if (/\.xml$/i.test(name)) { await loadReport(text, name); return; }
       if (/\.(pdb|ent|cif|mmcif)$/i.test(name) || (!/\.(csv|tsv|txt|dat)$/i.test(name) && /^(HEADER|ATOM {2}|HETATM|data_)/m.test(text.slice(0, 20000)))) { await loadStructure(text, name); return; }
-      S.data = text; S.chains = {}; $('data').value = text; setSrc(name); hideStart(); update(); toast('Table loaded');
+      const D = T.parse(text); if (D.error) throw new Error('no contacts found in it');
+      newData(text, { src: name }); hideStart(); syncUI(); update(); toast(D.warn.length ? 'Table loaded, with problems: ' + D.warn.join('; ') : 'Table loaded');
     } catch (e) { toast('Could not open ' + f.name + ': ' + e.message); }
   }
   [['stFile'], ['file'], ['setFile']].forEach(([id]) => $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); }));
@@ -647,7 +765,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   // ---------- export ----------
   let dl = null;
   try { window.claude?.use?.('downloads').then(d => { dl = d; }).catch(() => {}); } catch (e) {}
-  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), Math.max(2600, t.length * 60)); }
   async function saveFile(name, data) {
     if (dl) {
       try { await dl.save({ filename: name, data }); toast('Saved ' + name); }
@@ -664,7 +782,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     if (!M || !M.vb) return '';
     const c = svg.cloneNode(true);
     ['class', 'id', 'role', 'aria-label'].forEach(a => c.removeAttribute(a));
-    c.querySelectorAll('*').forEach(el => { ['data-a', 'data-b', 'data-i', 'data-e', 'data-title', 'class'].forEach(a => el.removeAttribute(a)); if (el.id) el.removeAttribute('id'); });
+    c.querySelectorAll('*').forEach(el => { ['data-a', 'data-b', 'data-i', 'data-e', 'data-title', 'data-pane', 'data-part', 'class'].forEach(a => el.removeAttribute(a)); if (el.id) el.removeAttribute('id'); });
     if (S.transparent) c.querySelector('rect[fill="none"]')?.remove();
     c.setAttribute('width', w); c.setAttribute('height', h);
     c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -719,18 +837,19 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const D = parseData(S.data || '');
     if (D.error) return null;
     const h = D.h || [], ix = n => h.indexOf(n);
-    const c = { n: ix('contacts'), ts: ix('all_types'), d: ix('min_distance'), bch: ix('binder_chain'), bn: ix('binder_resn'), tch: ix('target_chain'), tn: ix('target_resn') };
+    const c = { n: ix('contacts'), ts: ix('all_types'), d: ix('min_distance'), ar: ix('buried_area'), bch: ix('binder_chain'), bn: ix('binder_resn'), tch: ix('target_chain'), tn: ix('target_resn') };
     const g = (r, k) => (r.x && c[k] >= 0 ? r.x[c[k]] || '' : '');
     const rows = D.rows.map(r => {
       const ai = resInfo(r.ar), bi = resInfo(r.br);
-      return { a: r.a, ar: r.ar, b: r.b, br: r.br, w: r.w, n: g(r, 'n'), t: g(r, 'ts') || r.t, d: g(r, 'd'),
+      return { a: r.a, ar: r.ar, b: r.b, br: r.br, w: r.w, n: g(r, 'n'), t: g(r, 'ts') || r.t, d: g(r, 'd'), area: g(r, 'ar'),
         bch: g(r, 'bch') || (r.ar ? ai.ch : ''), bn: g(r, 'bn').toUpperCase(), bnum: r.ar && !isNaN(ai.num) ? ai.num + ai.ins : '',
         tch: g(r, 'tch') || bi.ch, tn: g(r, 'tn').toUpperCase(), tnum: !isNaN(bi.num) ? bi.num + bi.ins : '', ai, bi };
     });
     return { rows, full: c.tch >= 0 && c.bch >= 0 };
   }
-  const plainName = n => ((S.ents[n] && S.ents[n].label) || n).replace(/<\/?(i|b|sub|sup)>/g, '');
-  const baseName = () => (srcName ? srcName.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '') : 'interaction_map').replace(/[^\w.-]+/g, '_');
+  const oneLine = s => String(s).replace(/[\r\n]+/g, ' '); // names go into script comments
+  const plainName = n => oneLine(plain(entLabel(n)));
+  const baseName = () => (S.src ? S.src.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '') : 'interaction_map').replace(/[^\w.-]+/g, '_');
   // which chains (and, for ligands, which residue names) make up each molecule
   function unitsOf(rows) {
     const u = new Map();
@@ -767,11 +886,20 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   }
   const numKey = v => { const m = /^(-?\d+)(.*)$/.exec(String(v)); return m ? [+m[1], m[2]] : [Infinity, String(v)]; };
   const sortRes = list => list.slice().sort((x, y) => { const a = numKey(x.num), b = numKey(y.num); return String(x.ch).localeCompare(String(y.ch), undefined, { numeric: true }) || a[0] - b[0] || a[1].localeCompare(b[1]); });
-  const pdbCode = () => { const m = /^(\w{4})\.(cif|pdb|ent|mmcif)(\.gz)?$/i.exec(srcName || ''); return m ? m[1].toUpperCase() : ''; };
   const hexRGB = c => { let h = c.replace('#', ''); if (h.length === 3) h = h.replace(/./g, x => x + x); return [0, 2, 4].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)); };
   const safe = s => s.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+  // Symmetry copies (A-2) are rebuilt by the scripts from the operators and get chain names without the hyphen (A2),
+  // which both viewers can select
+  function sceneChains(X) {
+    const all = new Set([...X.units.values()].flatMap(m => [...m.keys()])), as = new Map(), taken = new Set([...all].filter(c => !c.includes('-')));
+    all.forEach(c => { if (!c.includes('-')) { as.set(c, c); return; } let n = c.replace(/-/g, ''); while (taken.has(n)) n += 'x'; taken.add(n); as.set(c, n); });
+    return { name: c => as.get(c) || c, copies: Object.entries(S.copies || {}).filter(([k]) => all.has(k)), lost: [...all].filter(c => c.includes('-') && !own(S.copies || {}, c)) };
+  }
   function pymolScript() {
     const X = scriptData(); if (!X) return null;
+    const Z = sceneChains(X);
+    X.units = new Map([...X.units].map(([n, m]) => [n, new Map([...m].map(([c, e]) => [Z.name(c), e]))]));
+    X.bres = X.bres.map(e => ({ ...e, ch: e.ch && Z.name(e.ch) })); X.tres = X.tres.map(e => ({ ...e, ch: e.ch && Z.name(e.ch) }));
     const pr = n => String(n).replace(/^-/, '\\-');
     const unitSel = n => { const m = X.units.get(n); if (!m) return ''; return [...m].map(([ch, e]) => e.poly ? `chain ${ch}` : [...e.het].map(rn => `(chain ${ch} and resn ${rn})`).join(' or ')).join(' or '); };
     const resSel = list => {
@@ -779,15 +907,25 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`(${r.ch ? `chain ${r.ch} and ` : ''}resi ${pr(r.num)} and resn ${r.rn})`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(pr(r.num)); });
       return [...[...byCh].map(([ch, ns]) => `(${ch ? `chain ${ch} and ` : ''}resi ${ns.join('+')})`), ...het].join(' or ') || 'none';
     };
-    const code = pdbCode(), L = [];
+    const code = S.pdb, L = [];
     L.push(`# PyMOL script from BindChord (doi:10.5281/zenodo.24858295)`);
-    L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
-    L.push(code ? `fetch ${code}, async=0` : `# load ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
+    L.push(`# Contacts: ${oneLine(S.src || 'contact table')}. All contacts in the table are included; the figure's filters are not applied.`);
+    const file = oneLine(/\.(cif|pdb|ent|mmcif)$/i.test(S.src) ? S.src : 'your_structure.cif');
+    L.push(code ? (code.length === 4 ? `fetch ${code}, async=0` : `load ${cifUrl(code)}`) : `# load ${file}   # open the structure first, or uncomment this line`);
+    if (Z.copies.length) {
+      L.push('# symmetry copies of the biological assembly');
+      Z.copies.forEach(([k, c], i) => {
+        const nm = 'copy_' + safe(Z.name(k));
+        L.push(`create ${nm}, chain ${c.ch} and not copy_*`, `cmd.transform_selection("${nm}", [${[...c.m, 0, 0, 0, 1].map(v => +v.toFixed(6)).join(', ')}], homogenous=1)`, `alter ${nm}, chain="${Z.name(k)}"`, `alter ${nm}, segi="${Z.name(k)}"`);
+      });
+      L.push('sort');
+    }
+    if (Z.lost.length) L.push(`# ${Z.lost.join(', ')}: symmetry copies whose position is not known here. Load the assembly and give these chains the names ${Z.lost.map(Z.name).join(', ')}.`);
     if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));
     L.push('hide everything', 'show cartoon', 'set cartoon_transparency, 0', 'color grey80', 'set stick_radius, 0.2', 'bg_color white');
     const cols = new Map();
     const cname = c => { if (!cols.has(c)) { const n = 'cm' + cols.size; cols.set(c, n); L.push(`set_color ${n}, [${hexRGB(c).join(', ')}]`); } return cols.get(c); };
-    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`color ${cname(X.colOf(n))}, ${sel}   # ${plainName(n)}`); });
+    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`# ${plainName(n)}`, `color ${cname(X.colOf(n))}, ${sel}`); });
     X.tops.forEach(n => { const sel = unitSel(n); if (sel) L.push(`select mol_${safe(plainName(n))}, ${sel}`); });
     const bS = resSel(X.bres), tS = resSel(X.tres);
     L.push(`select binder_contacts, ${bS}`, `select target_contacts, ${tS}`);
@@ -799,6 +937,9 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   }
   function chimeraxScript() {
     const X = scriptData(); if (!X) return null;
+    const Z = sceneChains(X);
+    X.units = new Map([...X.units].map(([n, m]) => [n, new Map([...m].map(([c, e]) => [Z.name(c), e]))]));
+    X.bres = X.bres.map(e => ({ ...e, ch: e.ch && Z.name(e.ch) })); X.tres = X.tres.map(e => ({ ...e, ch: e.ch && Z.name(e.ch) }));
     const unitSel = n => { const m = X.units.get(n); if (!m) return ''; return [...m].map(([ch, e]) => e.poly ? '' : [...e.het].map(rn => `/${ch}:${rn}`).join(' | ')).filter(Boolean).concat(polyCh(m)).join(' | '); };
     function polyCh(m) { const p = [...m].filter(([, e]) => e.poly).map(([ch]) => ch); return p.length ? ['/' + p.join(',')] : []; }
     const resSel = list => {
@@ -806,13 +947,19 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       sortRes(list).forEach(r => { if (r.rn && !POLY.has(r.rn)) het.push(`${r.ch ? '/' + r.ch : ''}:${r.num}&:${r.rn}`); else (byCh.get(r.ch) || byCh.set(r.ch, []).get(r.ch)).push(r.num); });
       return [...[...byCh].map(([ch, ns]) => `${ch ? '/' + ch : ''}:${ns.join(',')}`), ...het].join(' | ');
     };
-    const code = pdbCode(), L = [];
+    const code = S.pdb, L = [];
     L.push(`# ChimeraX script from BindChord (doi:10.5281/zenodo.24858295)`);
-    L.push(`# Contacts: ${srcName || 'contact table'}. All contacts in the table are included; the figure's filters are not applied.`);
-    L.push(code ? `open ${code}` : `# open ${srcName || 'your_structure.cif'}   # open the structure first, or uncomment this line`);
+    L.push(`# Contacts: ${oneLine(S.src || 'contact table')}. All contacts in the table are included; the figure's filters are not applied.`);
+    const file = oneLine(/\.(cif|pdb|ent|mmcif)$/i.test(S.src) ? S.src : 'your_structure.cif'), open = code.length === 4 ? `open ${code}` : code ? `open ${cifUrl(code)}` : `open ${file}`;
+    L.push(code ? open : `# ${open}   # open the structure first, or uncomment this line`);
+    if (Z.copies.length) {
+      L.push('# symmetry copies of the biological assembly: one more model for each (run this in an empty session)');
+      Z.copies.forEach(([k, c], i) => { const id = '#' + (i + 2); L.push(code ? open : 'combine #1 close false', `delete ${id} & ~${id}/${c.ch}`, `view matrix models ${id},${c.m.map(v => +v.toFixed(6)).join(',')}`, `changechains ${id}/${c.ch} ${Z.name(k)}`); });
+    }
+    if (Z.lost.length) L.push(`# ${Z.lost.join(', ')}: symmetry copies whose position is not known here. Open the assembly and give these chains the names ${Z.lost.map(Z.name).join(', ')}.`);
     if (!X.D.full) L.push('# This table has no chain columns: residues are selected by number' + (X.D.rows.some(r => r.tch) ? ' and the chain prefix of their labels.' : ' only.'));
     L.push('hide atoms', 'cartoon', 'color lightgray', 'set bgColor white', 'lighting soft');
-    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`color ${sel} ${X.colOf(n)}   # ${plainName(n)}`); });
+    [...X.bots, ...X.tops].forEach(n => { const sel = unitSel(n); if (sel) L.push(`# ${plainName(n)}`, `color ${sel} ${X.colOf(n)}`); });
     const bS = resSel(X.bres), tS = resSel(X.tres);
     if (bS) L.push(`name frozen binder_contacts ${bS}`);
     if (tS) L.push(`name frozen target_contacts ${tS}`);
@@ -837,7 +984,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
     const cols = [
       ['Binder', r => plainName(r.a)], ['Binder chain', r => r.bch], ['Binder residue', r => (r.ar ? rn(r.bn, r.bnum, r.ar) : '')],
       ['Target', r => plainName(r.b)], ['Target chain', r => r.tch], ['Target residue', r => rn(r.tn, r.tnum, r.br)],
-      ['Atom contacts', r => r.n || (r.w !== 1 ? String(+r.w.toFixed(3)) : '')], ['Min. distance (Å)', r => r.d],
+      ['Atom contacts', r => r.n || (r.w !== 1 && !r.area ? String(+r.w.toFixed(3)) : '')], ['Min. distance (Å)', r => r.d], ['Buried area (Å²)', r => r.area],
       ['Interaction types', r => { const ts = r.t.split(/;\s*/).filter(Boolean), sp = ts.filter(x => x.toLowerCase() !== 'other'); return (sp.length ? sp : ts).join('; '); }]
     ].filter(([, f]) => rows.some(r => f(r) !== ''));
     if (!D.rows.some(r => r.n) && cols.some(c => c[0] === 'Atom contacts')) cols.find(c => c[0] === 'Atom contacts')[0] = 'Weight';
@@ -863,8 +1010,28 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   });
 
 
+  // ---------- comparison of two tables ----------
+  $('bCmpSet').addEventListener('click', () => {
+    if (!M || M.error) { toast('Make a figure first'); return; }
+    S.cmp = { data: S.data, title: baseName().replace(/_/g, ' '), src: S.src, pdb: S.pdb, chains: S.chains, copies: S.copies, mm: S.widthMM }; S.cmpTitle = '';
+    S.widthMM = Math.max(183, S.widthMM);
+    syncUI(); update(); showPanel('cmp'); toast('Kept as the left figure. Now load the second structure or table.');
+  });
+  $('bCmpSwap').addEventListener('click', () => {
+    const o = S.cmp; S.cmp = { data: S.data, title: S.cmpTitle, src: S.src, pdb: S.pdb, chains: S.chains, copies: S.copies, mm: o.mm };
+    Object.assign(S, { data: o.data, cmpTitle: o.title, src: o.src, pdb: o.pdb, chains: o.chains, copies: o.copies }); prevData = S.data; syncUI(); update();
+  });
+  $('bCmpEnd').addEventListener('click', () => { S.widthMM = S.cmp.mm; S.cmp = null; S.cmpTitle = ''; syncUI(); update(); });
+  $('cmpLeft').addEventListener('input', e => { if (S.cmp) { S.cmp.title = e.target.value; update(); } });
+  $('bCmpCsv').addEventListener('click', () => {
+    if (!C) { toast('Nothing to compare yet'); return; }
+    const l = plain(S.cmp.title) || 'Left', r = plain(S.cmpTitle) || 'Right', st = { both: 'both', 'first only': l + ' only', 'second only': r + ' only' }, f = v => (v === null ? '' : String(+v.toFixed(3)));
+    const rows = C.rows.slice().sort((x, y) => x.b.localeCompare(y.b) || cmpRes({ info: resInfo(x.br), lab: x.br }, { info: resInfo(y.br), lab: y.br }) || x.a.localeCompare(y.a) || cmpRes({ info: resInfo(x.ar), lab: x.ar }, { info: resInfo(y.ar), lab: y.ar }));
+    saveFile('comparison.csv', new Blob(['\ufeff' + [['Binder', 'Binder residue', 'Target', 'Target residue', `Weight, ${l}`, `Weight, ${r}`, 'Found in']].concat(rows.map(x => [plainName(x.a), x.ar, plainName(x.b), x.br, f(x.w1), f(x.w2), st[x.status]])).map(x => x.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  });
+
   // ---------- studio layout: panels, export menu, zoom, start screen ----------
-  const PANELS = ['data', 'mols', 'res', 'layout', 'rib', 'lab', 'export'];
+  const PANELS = ['data', 'mols', 'res', 'layout', 'rib', 'lab', 'cmp', 'export'];
   function showPanel(p) {
     if (!PANELS.includes(p)) p = 'mols';
     document.querySelectorAll('.rail [data-p]').forEach(b => { const on = b.dataset.p === p; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
@@ -988,7 +1155,6 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
 
   // ---------- click a sector or label to edit it ----------
   let popN = null, popSide = 'top';
-  const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
   function fillPop() {
     const e = popN && S.ents[popN];
     if (!e || !(S.order[popSide] || []).includes(popN)) { closePop(); return; }
@@ -1022,8 +1188,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   const wrap = a => ((a + 540) % 360) - 180;
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
-    const el = e.target.closest('[data-i]'); if (!el || !M || !M.items) return;
-    const it = M.items.find(x => String(x.i) === el.dataset.i); if (!it) return;
+    const el = e.target.closest('[data-i]'), it = el && itemOf(el.dataset.i); if (!it) return;
+    if (el.dataset.i[0] === 'L') return; // the left figure follows the right one
     drag = { ent: it.ent, side: it.side === 't' ? 'top' : 'bottom', sd: it.side, x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
   });
   svg.addEventListener('pointermove', e => {
@@ -1034,7 +1200,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
       try { svg.setPointerCapture(e.pointerId); } catch (er) {}
     }
     const order = S.order[drag.side]; if (!order || order.length < 2 || !M.items) return;
-    const ctm = svg.getScreenCTM(); if (!ctm) return;
+    const ctm = svg.querySelector(ML ? '[data-pane="1"]' : '[data-pane="0"]').getScreenCTM(); if (!ctm) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const centre = drag.sd === 't' ? S.rot : S.rot + 180;
     const ang = wrap(Math.atan2(p.x, -p.y) * 180 / Math.PI - centre);
@@ -1060,9 +1226,8 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   svg.addEventListener('click', e => {
     if (noClick) { noClick = false; return; }
     const t = e.target.closest('[data-title]');
-    if (t) { closePop(); showPanel('lab'); const inp = $(t.dataset.title === 'top' ? 'c-topTitle' : 'c-botTitle'); inp.focus(); inp.select(); return; }
-    const el = e.target.closest('[data-i]'); if (!el || !M || !M.items) return;
-    const it = M.items.find(x => String(x.i) === el.dataset.i); if (!it) return;
+    if (t) { const k = t.dataset.title; closePop(); showPanel(k[0] === 'c' ? 'cmp' : 'lab'); const inp = $({ top: 'c-topTitle', bottom: 'c-botTitle', cmp0: 'cmpLeft', cmp1: 'c-cmpTitle' }[k]); inp.focus(); inp.select(); return; }
+    const el = e.target.closest('[data-i]'), it = el && itemOf(el.dataset.i); if (!it) return;
     openPop(it.ent, it.side === 't' ? 'top' : 'bottom', e.clientX, e.clientY);
   });
   const popEnt = () => S.ents[popN];
@@ -1088,7 +1253,7 @@ Fab-C,L:W96,Receptor,Q70,2,Other`;
   });
 
   // expose a small hook for testing in the console
-  window.ChordMap = { state: () => S, model: () => M, showStart, showPanel, openPop, loadStructure, runContacts, loadPdbExample, PDB_EXAMPLES, svgText, setPngDpi, handleFile };
+  window.ChordMap = { state: () => S, model: () => M, showStart, showPanel, openPop, loadStructure, loadReport, runContacts, loadPdbExample, PDB_EXAMPLES, svgText, setPngDpi, handleFile };
 
   syncUI();
   render();

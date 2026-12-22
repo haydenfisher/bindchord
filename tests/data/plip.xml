@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='ASCII'?>
+<report><plipversion>2.3.0</plipversion>
+<bindingsite id="1" has_interactions="True"><identifiers><longname>STI</longname><ligtype>SMALLMOLECULE</ligtype><hetid>STI</hetid><chain>A</chain><position>201</position></identifiers>
+<interactions>
+<hydrophobic_interactions><hydrophobic_interaction id="1"><resnr>248</resnr><restype>LEU</restype><reschain>A</reschain><resnr_lig>201</resnr_lig><restype_lig>STI</restype_lig><reschain_lig>A</reschain_lig><dist>3.72</dist></hydrophobic_interaction></hydrophobic_interactions>
+<hydrogen_bonds><hydrogen_bond id="1"><resnr>315</resnr><restype>THR</restype><reschain>A</reschain><resnr_lig>201</resnr_lig><restype_lig>STI</restype_lig><reschain_lig>A</reschain_lig><dist_h-a>1.9</dist_h-a><dist_d-a>2.75</dist_d-a></hydrogen_bond></hydrogen_bonds>
+<pi_stacks><pi_stack id="1"><resnr>382</resnr><restype>PHE</restype><reschain>A</reschain><resnr_lig>201</resnr_lig><restype_lig>STI</restype_lig><reschain_lig>A</reschain_lig><centdist>4.9</centdist></pi_stack></pi_stacks>
+</interactions></bindingsite></report>
